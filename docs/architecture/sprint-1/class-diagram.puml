@@ -1,0 +1,81 @@
+@startuml
+title GridPulse - Sprint 1 Class Diagram
+skinparam classAttributeIconSize 0
+hide empty members
+
+abstract class User {
+  +id: UUID
+  +fullName: str
+  +email: str
+  -passwordHash: str
+}
+
+class Customer
+class FleetOperator
+
+User <|-- Customer
+User <|-- FleetOperator
+
+class Station {
+  +id: UUID
+  +name: str
+  +address: str
+  +powerCapacityKw: float
+  +isActive: bool
+}
+
+class Vehicle {
+  +id: UUID
+  +plateNumber: str
+  +model: str
+  +batteryCapacityKwh: float
+  +batteryLevelPercent: float
+  +estimatedRangeKm: float
+  +state: VehicleState
+}
+
+enum VehicleState {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  OUT_OF_SERVICE
+}
+
+class Reservation {
+  +id: UUID
+  +startAt: datetime
+  +endAt: datetime
+  +status: ReservationStatus
+  +createdAt: datetime
+}
+
+enum ReservationStatus {
+  CONFIRMED
+  CANCELLED
+  ACTIVE
+  COMPLETED
+}
+
+Station "1" o-- "0..*" Vehicle : parks
+Customer "1" -- "0..*" Reservation : makes
+Vehicle "1" -- "0..*" Reservation : is booked in
+
+Vehicle --> VehicleState
+Reservation --> ReservationStatus
+
+note right of Reservation
+  Constraints:
+  1. endAt must be after startAt.
+  2. A vehicle cannot have overlapping
+     CONFIRMED or ACTIVE reservations.
+  3. A cancelled reservation does not
+     block the time period.
+end note
+
+note bottom of Vehicle
+  A vehicle is eligible only when:
+  state = AVAILABLE
+  battery/range meets the journey need
+  and it is not in maintenance.
+end note
+@enduml
