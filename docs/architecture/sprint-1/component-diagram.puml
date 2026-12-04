@@ -1,0 +1,73 @@
+@startuml
+title GridPulse - Sprint 1 Backend Component Diagram
+skinparam componentStyle rectangle
+left to right direction
+
+package "Presentation Layer" {
+  [FastAPI Routes] as API
+  [Request / Response Schemas] as Schemas
+  [Presenters] as Presenters
+}
+
+package "Application Layer" {
+  [User Service] as UserService
+  [Vehicle Service] as VehicleService
+  [Station Service] as StationService
+  [Reservation Service] as ReservationService
+}
+
+package "Domain Layer" {
+  [Entities and Value Objects] as Domain
+  [Booking Rules] as Rules
+  [Vehicle State Model] as StateModel
+  interface "Repository Ports" as Ports
+}
+
+package "Infrastructure Layer" {
+  [SQLAlchemy Repositories] as Repositories
+  [Password Hashing / JWT Adapter] as AuthAdapter
+}
+
+database "PostgreSQL" as DB
+actor "Customer / Operator" as Client
+
+Client --> API : HTTPS / JSON
+API --> Schemas
+API --> Presenters
+Presenters --> UserService
+Presenters --> VehicleService
+Presenters --> StationService
+Presenters --> ReservationService
+
+UserService --> Domain
+VehicleService --> Domain
+StationService --> Domain
+ReservationService --> Domain
+ReservationService --> Rules
+ReservationService --> StateModel
+
+UserService --> Ports
+VehicleService --> Ports
+StationService --> Ports
+ReservationService --> Ports
+
+Repositories ..|> Ports
+Repositories --> DB
+UserService --> AuthAdapter
+
+note bottom of API
+  FastAPI routes are the View adapter:
+  receive HTTP input and return output.
+  They do not contain business rules.
+end note
+
+note bottom of Presenters
+  Presenters coordinate the use cases
+  and prepare responses for the View.
+end note
+
+note bottom of Ports
+  Interfaces are defined inward.
+  Infrastructure implements them.
+end note
+@enduml
