@@ -1,21 +1,30 @@
 # GridPulse
 
-Intelligent electric fleet management and charging platform.
+Intelligent electric-vehicle fleet, reservation and charging-management platform.
 
-## Current stage
+## Project architecture
 
-**Sprint 0 — Architecture and risk analysis**
+The consolidated project explanation, technology choices, layered architecture, Passive View / MVP responsibilities, business rules and UML catalogue are documented in **[architect.md](architect.md)**.
 
-The repository starts with a backend-first foundation using Python and FastAPI. The initial implementation is intentionally small; business modules will be added incrementally during the following sprints.
+The seven PlantUML source diagrams are stored in the **[UML/](UML/)** directory:
+
+1. [Use Case](UML/use-case.puml)
+2. [Class](UML/class.puml)
+3. [Object](UML/object.puml)
+4. [Sequence](UML/sequence.puml)
+5. [State Machine](UML/state-machine.puml)
+6. [Component](UML/component.puml)
+7. [Deployment](UML/deployment.puml)
 
 ## Technology
 
-- Python 3.11+
-- FastAPI and Uvicorn
-- Pydantic for request/response schemas
-- PostgreSQL (planned)
-- SQLAlchemy (planned)
-- Pytest (planned)
+- Python and FastAPI
+- Pydantic
+- SQLAlchemy
+- PostgreSQL
+- Pytest
+- Docker
+- PlantUML
 
 ## Run locally
 
@@ -26,30 +35,18 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Open:
-- API documentation: http://127.0.0.1:8000/docs
-- Health check: http://127.0.0.1:8000/health
+API documentation: http://127.0.0.1:8000/docs
 
-## Initial architecture
-
-The backend is organized around the required Passive View / MVP separation:
-
-- **View:** FastAPI route adapters; they receive HTTP input and return HTTP output.
-- **Presenter:** Coordinates a use case and prepares a response for the View.
-- **Model:** Domain entities and business rules, independent of FastAPI.
-
-Application services coordinate use cases. Repository interfaces belong to the domain/application boundary; concrete database adapters belong to infrastructure.
-
-See `docs/architecture/` and `docs/sprint-0/` for the initial design.
+Health check: http://127.0.0.1:8000/health
 
 ## Project scope
 
 1. Smart booking and vehicle allocation
-2. Dynamic energy management (Smart Charging)
+2. Smart charging and energy scheduling
 3. Incident management and preventive maintenance
-4. Return, dynamic pricing and billing
+4. Vehicle return, dynamic pricing and billing
 5. Monitoring and decision-support reporting
 
-## Status
+## Current status
 
-This is an initial Sprint 0 scaffold, not a complete implementation. Database persistence, authentication, business workflows, telemetry simulation and automated tests will be introduced in later increments.
+The repository contains the initial backend scaffold and a consolidated UML architecture baseline. The UML diagrams describe the intended design; they do not imply that every feature or integration has already been implemented.
