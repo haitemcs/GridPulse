@@ -1,0 +1,61 @@
+@startuml
+title GridPulse - Backend Component Diagram
+left to right direction
+skinparam componentStyle uml2
+
+actor Customer
+
+component "FastAPI HTTP API\n(View Adapter)" as API
+component "Authentication Component" as Auth
+component "Reservation Presenter" as Presenter
+component "Reservation Service" as ReservationService
+component "Vehicle Service" as VehicleService
+component "Vehicle Repository Adapter\n(SQLAlchemy)" as VehicleRepo
+component "Reservation Repository Adapter\n(SQLAlchemy)" as ReservationRepo
+component "PostgreSQL Database" as Database
+
+interface "IAuthentication" as IAuth
+interface "IReservationUseCase" as IReservation
+interface "IVehicleQuery" as IVehicle
+interface "IVehicleRepository" as IVehicleRepo
+interface "IReservationRepository" as IReservationRepo
+
+Customer --> API : HTTPS / JSON
+
+Auth - IAuth : provides
+API ..> IAuth : requires
+
+ReservationService - IReservation : provides
+API ..> IReservation : requires
+
+VehicleService - IVehicle : provides
+API ..> IVehicle : requires
+
+ReservationService ..> IVehicleRepo : requires
+VehicleRepo - IVehicleRepo : provides
+
+ReservationService ..> IReservationRepo : requires
+ReservationRepo - IReservationRepo : provides
+
+Presenter ..> IReservation : coordinates
+VehicleRepo --> Database : SQLAlchemy
+ReservationRepo --> Database : SQLAlchemy
+
+note right of IAuth
+  Provided by Authentication.
+  Required by the API to identify
+  and authorize the caller.
+end note
+
+note bottom of IReservationRepo
+  Repository interfaces are required
+  by application logic and provided
+  by infrastructure adapters.
+end note
+
+note bottom of Database
+  PostgreSQL is the persistence
+  technology, not a repository
+  interface.
+end note
+@enduml
