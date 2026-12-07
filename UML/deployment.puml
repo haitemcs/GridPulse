@@ -1,0 +1,34 @@
+@startuml
+title GridPulse - Deployment Diagram
+
+node "Customer Device" <<device>> as Client {
+  artifact "Browser / Mobile App" as Frontend
+}
+
+node "Host Computer / Cloud Server" <<device>> as Host {
+  node "Docker Engine" as Docker {
+    node "FastAPI Container" <<executionEnvironment>> as APIContainer {
+      artifact "GridPulse Backend\n(app package)" as Backend
+      artifact "Python dependencies\n(requirements.txt)" as Requirements
+    }
+
+    node "PostgreSQL Container" <<executionEnvironment>> as DBContainer {
+      database "GridPulse Database" as DB
+      artifact "Database schema / migrations" as Migrations
+    }
+  }
+}
+
+Frontend --> APIContainer : HTTPS / JSON
+APIContainer --> DBContainer : PostgreSQL protocol
+
+note right of APIContainer
+  Runs the FastAPI application
+  process inside a Docker container.
+end note
+
+note right of DBContainer
+  Stores persistent relational
+  application data.
+end note
+@enduml
