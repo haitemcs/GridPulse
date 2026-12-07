@@ -1,0 +1,45 @@
+@startuml
+title GridPulse - Object Diagram (Reservation Snapshot)
+
+object "customer1 : Customer" as Customer1 {
+  id = "C-001"
+  fullName = "Ali"
+  email = "ali@example.com"
+  licenseNumber = "DZ-12345"
+}
+
+object "reservation1 : Reservation" as Reservation1 {
+  id = "R-100"
+  startAt = "2026-12-10 10:00"
+  endAt = "2026-12-10 14:00"
+  status = CONFIRMED
+}
+
+object "vehicle1 : Vehicle" as Vehicle1 {
+  id = "V-021"
+  model = "Tesla Model 3"
+  plateNumber = "12345-116- Annaba"
+  batteryLevelPercent = 90
+  estimatedRangeKm = 380
+  state = AVAILABLE
+}
+
+object "station1 : Station" as Station1 {
+  id = "S-01"
+  name = "Annaba Central Depot"
+  location = "Annaba"
+  isActive = true
+}
+
+Customer1 -- Reservation1 : creates
+Reservation1 -- Vehicle1 : reserves
+Station1 -- Vehicle1 : hosts
+
+note right of Vehicle1
+  The vehicle is AVAILABLE at
+  this snapshot. The reservation
+  is for a future time period.
+  Vehicle state and reservation
+  status are different concepts.
+end note
+@enduml
