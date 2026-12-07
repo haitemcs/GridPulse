@@ -1,0 +1,93 @@
+@startuml
+title GridPulse - Domain Class Diagram
+skinparam classAttributeIconSize 0
+hide empty members
+
+abstract class User {
+  +id: UUID
+  +fullName: str
+  +email: str
+  -passwordHash: str
+}
+
+class Customer {
+  +licenseNumber: str
+}
+
+class FleetOperator {
+  +employeeId: str
+}
+
+class Station {
+  +id: UUID
+  +name: str
+  +location: str
+  +isActive: bool
+}
+
+class Vehicle {
+  +id: UUID
+  +model: str
+  +plateNumber: str
+  +batteryLevelPercent: float
+  +estimatedRangeKm: float
+  +state: VehicleState
+}
+
+class Reservation {
+  +id: UUID
+  +startAt: datetime
+  +endAt: datetime
+  +status: ReservationStatus
+  +createdAt: datetime
+}
+
+enum VehicleState {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  OUT_OF_SERVICE
+}
+
+enum ReservationStatus {
+  CONFIRMED
+  CANCELLED
+  ACTIVE
+  COMPLETED
+}
+
+User <|-- Customer
+User <|-- FleetOperator
+
+Station "1" o-- "0..*" Vehicle : parks / hosts
+Customer "1" -- "0..*" Reservation : creates
+Vehicle "1" -- "0..*" Reservation : is reserved in
+FleetOperator "1" -- "0..*" Vehicle : manages
+
+Vehicle ..> VehicleState : state value
+Reservation ..> ReservationStatus : status value
+
+note right of Station
+  A Station is a physical fleet
+  location / depot. A vehicle is
+  assigned to one station at a time.
+end note
+
+note bottom of VehicleState
+  Enumeration: a predefined set
+  of values, not a domain entity.
+  It can be stored in a constrained
+  column or a PostgreSQL enum.
+end note
+
+note bottom of Reservation
+  endAt > startAt
+  No overlapping CONFIRMED or ACTIVE
+  reservations for the same vehicle.
+end note
+
+note right of ReservationStatus
+  Reservation status is independent
+  from the vehicle's physical state.
+end note
+@enduml
