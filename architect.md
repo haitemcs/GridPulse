@@ -1,72 +1,78 @@
-# GridPulse — Project and UML Architecture
+# GridPulse — Architecture
 
 ## 1. Project overview
 
-GridPulse is an intelligent electric-vehicle fleet and charging-management platform. It helps an operator manage a fleet of electric vehicles, stations, reservations, charging activity, maintenance incidents and operational information.
+GridPulse is an intelligent electric-vehicle fleet and charging-management platform. It helps an operator manage electric vehicles, stations, reservations, charging activity, maintenance incidents and fleet operations.
 
-The system has four main actor groups:
+The main actors are:
 
-- **Customer:** searches for vehicles, views vehicle details, creates and manages reservations, and returns a vehicle.
-- **Fleet operator / control-centre operator:** manages fleet vehicles and stations, monitors operational activity and handles incidents.
-- **Maintenance technician:** receives maintenance tickets, diagnoses faults and performs repairs.
-- **Energy manager:** monitors energy consumption and configures charging schedules and priorities.
+- **Customer:** searches for vehicles, views details, creates and manages reservations, and returns vehicles.
+- **Fleet Operator:** manages vehicles and stations and monitors fleet activity.
+- **Maintenance Technician:** receives maintenance tickets, diagnoses faults and performs repairs.
+- **Control Centre Operator:** monitors fleet activity, stations and incidents.
+- **Energy Manager:** monitors energy consumption and manages charging schedules and priorities.
 
-The first implementation increment focuses on the customer and fleet-operator workflow: vehicle browsing, vehicle/station management and reservations. Smart charging, maintenance workflows, billing and advanced monitoring are later capabilities.
+The initial implementation focuses on the **Customer and Fleet Operator workflows**. The other roles represent the wider GridPulse system.
 
-## 2. Main business workflow
+## 2. Technology choices
 
-A customer requests a reservation. GridPulse authenticates the customer, validates the request, checks the vehicle and its operational state, checks for overlapping reservations, and stores the reservation if all rules are satisfied.
+| Concern | Technology | Responsibility |
+|---|---|---|
+| Programming language | Python | Backend implementation |
+| HTTP framework | FastAPI | Receives HTTP requests and exposes API endpoints |
+| Data validation | Pydantic | Validates request and response data |
+| Relational database | PostgreSQL | Stores application data |
+| ORM | SQLAlchemy | Maps Python objects and operations to SQL |
+| Testing | Pytest | Runs automated tests |
+| Containers | Docker | Runs the backend and database |
+| UML | PlantUML | Defines and renders UML diagrams |
+
+## 3. Main business workflow
+
+A customer requests a vehicle reservation. GridPulse authenticates the customer, validates the request, checks the vehicle's condition and availability, checks for conflicting reservations, and saves the reservation if all rules pass.
 
 ```text
 Customer
    |
-   | request a vehicle
+   | POST /reservations
    v
-FastAPI (HTTP API / View)
+FastAPI (View)
    |
    v
 Reservation Presenter
    |
    v
 Reservation Service
-   |             |
-   |             +--> Vehicle Repository
-   |             |
-   |             +--> Reservation Repository
+   |                  |
+   |                  +--> Vehicle Repository
+   |                  |
+   |                  +--> Reservation Repository
    v
 PostgreSQL
    |
    v
-201 Created / an appropriate error response
+201 Created / appropriate error response
 ```
-
-A reservation is not confirmed merely because the request has valid syntax. The business rules must also pass.
-
-## 3. Technology choices
-
-| Concern | Choice | Responsibility |
-|---|---|---|
-| Programming language | Python | Backend implementation |
-| HTTP framework | FastAPI | Exposes REST endpoints and receives HTTP requests |
-| Data validation | Pydantic | Validates and serializes request/response data |
-| Relational database | PostgreSQL | Persists users, vehicles, stations and reservations |
-| ORM | SQLAlchemy | Maps Python objects to relational database operations |
-| Automated tests | Pytest | Runs unit and integration tests |
-| Containers | Docker | Runs the backend and database in reproducible environments |
-| UML source | PlantUML | Stores diagrams as text that can be rendered |
-
-FastAPI is the HTTP framework. Pydantic validates data structures. SQLAlchemy performs database mapping and queries. PostgreSQL stores the data. These tools have different responsibilities.
 
 ## 4. Architecture: layered design and Passive View / MVP
 
-GridPulse uses a layered backend architecture and applies the **Model–View–Presenter (MVP)** separation in the presentation boundary.
+GridPulse uses a layered backend architecture and the **Model–View–Presenter (MVP)** pattern, with a Passive View approach.
 
-### Layered architecture
+### MVP responsibilities
+
+- **View:** FastAPI route handlers receive HTTP input and return HTTP responses. The View stays thin and does not contain business rules.
+- **Presenter:** coordinates the use case, calls the application service and prepares the result for the View.
+- **Model:** contains domain entities and business rules. It should not depend on FastAPI.
+
+The **Reservation Presenter** and **Reservation Service** have different jobs: the Presenter coordinates the request and response; the Service enforces rules such as vehicle eligibility, availability and reservation conflicts.
+
+### Layered request flow
 
 ```text
 +--------------------------------------+
 | Presentation                         |
-| FastAPI routes (View) + Presenters   |
+| FastAPI routes (Passive View)        |
+| Presenters                           |
 +-------------------+------------------+
                     |
 +-------------------v------------------+
@@ -76,154 +82,526 @@ GridPulse uses a layered backend architecture and applies the **Model–View–P
                     |
 +-------------------v------------------+
 | Domain                              |
-| Entities, value objects, rules      |
-| and repository interfaces           |
+| Entities and business rules         |
+| Repository interfaces               |
 +-------------------+------------------+
-                    |
-          interfaces / ports
                     |
 +-------------------v------------------+
 | Infrastructure                      |
-| SQLAlchemy repositories, PostgreSQL |
-| authentication and external adapters|
+| SQLAlchemy repositories              |
+| PostgreSQL and external adapters     |
 +--------------------------------------+
 ```
 
-### MVP responsibilities
-
-- **View:** FastAPI route handlers and HTTP schemas. They receive HTTP input, call the Presenter and return an HTTP response. They should remain thin.
-- **Presenter:** coordinates the requested use case, calls the application service and prepares a response suitable for the View.
-- **Model:** domain entities and business rules. It represents the business and should not depend on FastAPI.
-
-The **Reservation Presenter** and **Reservation Service** are not the same thing. The Presenter coordinates and formats the use-case result; the Service enforces business rules such as availability, vehicle eligibility and date conflicts.
-
-### Example request flow
+### Example reservation request
 
 1. The customer sends `POST /reservations`.
-2. FastAPI receives the HTTP request.
-3. Pydantic validates the request's structure and data types.
+2. FastAPI receives the request.
+3. Pydantic validates its structure and data types.
 4. The Presenter calls the Reservation Service.
-5. The Service applies business rules and requests data through repository interfaces.
-6. Repository implementations use SQLAlchemy to communicate with PostgreSQL.
+5. The Service applies business rules and uses repository interfaces.
+6. SQLAlchemy repository implementations communicate with PostgreSQL.
 7. The Presenter prepares the result and FastAPI returns the HTTP response.
 
-## 5. Domain concepts and important distinctions
-
-### Station
-
-A **Station** is a physical fleet location or depot where vehicles are parked and may be charged. It has an identifier, a name and a location. A station can contain many vehicles; each vehicle is assigned to one station at a time in this initial model.
-
-### Vehicle state versus reservation status
-
-These represent two different things:
-
-- **VehicleState** describes the operational condition of the physical vehicle: `AVAILABLE`, `IN_USE`, `MAINTENANCE` or `OUT_OF_SERVICE`.
-- **ReservationStatus** describes the booking: `CONFIRMED`, `CANCELLED`, `ACTIVE` or `COMPLETED`.
-
-They are not the same state machine. A vehicle may be physically `AVAILABLE` today while having a `CONFIRMED` reservation for tomorrow. The reservation service checks the requested time period separately.
-
-### Enumerations and database storage
-
-An enumeration is a predefined set of allowed values. It is not automatically a separate entity/table.
-
-For example, `Vehicle.state` and `Reservation.status` are attributes whose values come from enumerations. They can be stored as constrained text values or PostgreSQL enum types. A separate lookup table is also possible if the design needs configurable values, but it is not required for this model.
-
-### Reservation cardinality
-
-- One customer can create zero or many reservations.
-- Each reservation belongs to exactly one customer.
-- One vehicle can appear in zero or many reservations over time.
-- Each reservation is for exactly one vehicle.
-- A vehicle must not have overlapping active/confirmed reservations.
-
-### HTTP response codes
-
-| Code | Meaning | Example |
-|---|---|---|
-| 200 | OK | A read or update operation succeeded |
-| 201 | Created | A reservation was created |
-| 400 | Bad Request | Request data or parameters are invalid |
-| 401 | Unauthorized | The user is not authenticated |
-| 403 | Forbidden | The authenticated user lacks permission |
-| 404 | Not Found | The requested vehicle does not exist |
-| 409 | Conflict | The vehicle is already booked for that period |
-| 500 | Internal Server Error | An unexpected server-side failure occurred |
-
-A successful creation normally returns **201 Created**. A conflict with another reservation is better represented by **409 Conflict** than by a generic 400 response.
-
-## 6. UML diagram catalogue
-
-The `UML/` folder contains seven PlantUML source files.
-
-| File | Diagram | Question answered |
-|---|---|---|
-| `use-case.puml` | Use Case | Who uses the system, and what can they do? |
-| `class.puml` | Class | What are the main domain classes and relationships? |
-| `object.puml` | Object | What does one concrete example look like at a particular moment? |
-| `sequence.puml` | Sequence | Which participants exchange messages during a reservation? |
-| `state-machine.puml` | State machine | Which vehicle states and transitions are allowed? |
-| `component.puml` | Component | Which software components exist, and which interfaces do they provide or require? |
-| `deployment.puml` | Deployment | Where do the software artifacts execute, and how do nodes communicate? |
-
-### 6.1 Use Case Diagram
-
-Shows external actors and the services they request from GridPulse. The system boundary separates GridPulse functionality from people or external systems. `<<include>>` means required reused behavior; `<<extend>>` means optional conditional behavior.
-
-### 6.2 Class Diagram
-
-Shows the static domain structure: classes, attributes, enumerations, inheritance, associations and multiplicities. It guides the design of Python domain objects and database entities, but it is not a literal copy of the database schema.
-
-### 6.3 Object Diagram
-
-Shows concrete instances at one point in time. For example, one customer, one reservation and one vehicle. It is a snapshot, not a blueprint.
-
-### 6.4 Sequence Diagram
-
-Shows interactions in time order. Time moves from top to bottom; arrows represent messages. The `alt` fragment shows alternative outcomes, such as a successful booking or a rejected request.
-
-### 6.5 State Machine Diagram
-
-Shows the lifecycle of one vehicle. A state is a condition; a transition is a permitted move triggered by an event. This helps prevent invalid lifecycle changes.
-
-### 6.6 Component Diagram
-
-Shows software modules and their dependencies. A **provided interface** is a service a component offers. A **required interface** is a service it needs from another component. The repository abstraction is a boundary between application/domain code and database-specific infrastructure.
-
-### 6.7 Deployment Diagram
-
-Shows runtime nodes such as a user device, a host/server and Docker containers. It also shows deployed artifacts and communication paths. It answers where the application runs, not how its internal classes are organized.
-
-## 7. Initial reservation rules
+## 5. Initial reservation rules
 
 1. Only an authenticated customer can create a reservation.
 2. The end time must be later than the start time.
 3. The vehicle must exist and be operational.
 4. A vehicle in maintenance or out of service cannot be reserved.
-5. The vehicle must meet the required range/battery conditions.
+5. The vehicle must meet the required battery and range conditions.
 6. The vehicle must not have an overlapping confirmed or active reservation.
-7. A customer may cancel only their own reservation, subject to its status and cancellation policy.
-8. Only an authorized fleet operator may create or update fleet vehicles and stations.
+7. A customer may cancel only their own eligible reservation.
+8. Only an authorized fleet operator may create or update vehicles and stations.
 
-The database transaction must protect reservation creation against concurrent requests. A simple application-level availability check alone is not sufficient when two customers submit requests at the same time.
+Reservation creation must be protected by a database transaction so concurrent requests cannot both successfully reserve the same vehicle for overlapping periods.
 
-## 8. Project scope and future modules
+## 6. UML diagrams
 
-1. Smart booking and vehicle allocation.
-2. Smart charging and energy scheduling, respecting transformer capacity and tariffs.
-3. Incident management and preventive maintenance.
-4. Vehicle return, dynamic pricing and billing.
-5. Fleet monitoring and decision-support reporting.
+The following diagrams are embedded in this document. Each image is rendered from PlantUML source; the matching editable `.puml` file is linked below each diagram.
 
-The UML diagrams are an initial coherent design baseline. They should be refined when detailed requirements, OCL constraints, concurrency decisions and later sprint functionality are agreed.
+### Use Case Diagram
 
-## 9. GoF design patterns planned
+![Use Case Diagram](<https://www.plantuml.com/plantuml/svg/RLN1RjmW4BtxAqPxpqgzHj4grRPD3uqIPQFS9tZMfik22tYZgEg_Tp3O67jFXZVFy63U3FVEe_NzMLMAZXwy0IkRraCjBGalZQxSIUeEBPwXGt72XWx-Kn64CEf6KON26mlxtdbp9fkccn-AoCDJHnPvlW5qqsIaFABKdZHgGV1AejLIIDG3DKz7ydTDjlc4HzGi8QuNeOIClBtHtXe5U-8lbG9IRD8ndG4s3rRMpxroj86_LUz8e6FqXHhfF5b08Kol_R3A26RQBzE0ZC9vA7ME70YjQE52hHIAt429MEQyIVeO6L2JHwaYyLiSP-OZdiB5Ex8N3BaPM05yoLXcxriI9y0Bhu7lKad_EV2_pe0bULGXZAxbjCD-d2qqpvH4mG6TIPaftuSagvNs25zL7zDQtbp4tXAquhALivQ87VnIoK_KDP_mFFEUb-94FlqrmQy3cdzy9diqzindw53Qv8GmdEamMWOJ7WVlyqRi2Y5hTcBI5EChuQ95oxPfm8cMwbvHl9o4hjUdM0kS9TUVk-asKpsaJVvLOqd2pSqkkxP0erqBADcpm4Od5k3IU4LmPOKYkixxM9CpLGMqIFsLs9JgCfPk8pUKsGuBS9ty1I7bUz56vXTv9J8gABhLx9yrFYL-7IfJlCW0RBUxehpX5kxks8AghsctkqgVQdl1rSPJUWhCSPNgP-wSuu_kjhgPkZz81zZxbYql1NggEVP2VtfYwzN0ro9D7JWNL3B4KaBvQN6E792IZKpQHUX8hYAkeY0cAdetdlU9aWf373hBoOClS3IY3qlnYVAJn6kKxn5y67iwAlFXjjKJomqTle01RL1bVSLxCG7UhS6QUPqrl_dPu58r7Mspl7iUyJFw7m00>)
 
-- **Observer:** distribute telemetry changes, such as battery or charger updates, to interested components.
-- **Strategy:** exchange charging-schedule or pricing algorithms without changing the code that uses them.
-- **State:** encapsulate vehicle lifecycle behavior and restrict invalid transitions.
+[Open PlantUML source: `UML/use-case.puml`](<https://github.com/haitemcs/GridPulse/blob/main/UML/use-case.puml>)
 
-These patterns are planned design choices; they should only be considered implemented once corresponding code and tests exist.
+<details>
+<summary>Show PlantUML code</summary>
 
-## 10. Rendering the diagrams
+```plantuml
+@startuml
+title GridPulse - Use Case Diagram
+left to right direction
+skinparam packageStyle rectangle
 
-The files in `UML/` are PlantUML source files. They can be rendered with a PlantUML extension, a local PlantUML installation, or the PlantUML online renderer. Keep the source files in version control so changes to the diagrams can be reviewed alongside code.
+actor Customer
+actor "Fleet Operator" as Operator
+actor "Maintenance Technician" as Technician
+actor "Energy Manager" as EnergyManager
+actor "Control Centre Operator" as ControlOperator
+
+rectangle "GridPulse" {
+  usecase "Register account" as Register
+  usecase "Log in" as Login
+  usecase "Search vehicles" as Search
+  usecase "View vehicle details" as Details
+  usecase "Make reservation" as MakeReservation
+  usecase "Check availability" as Availability
+  usecase "Check vehicle condition" as Condition
+  usecase "View reservations" as ViewReservations
+  usecase "Cancel reservation" as CancelReservation
+  usecase "Manage vehicles" as ManageVehicles
+  usecase "Manage stations" as ManageStations
+  usecase "Handle maintenance ticket" as MaintenanceTicket
+  usecase "Perform repair" as Repair
+  usecase "Monitor fleet and incidents" as Monitor
+  usecase "Manage charging schedule" as Charging
+  usecase "Monitor energy consumption" as EnergyMonitor
+}
+
+Customer --> Register
+Customer --> Login
+Customer --> Search
+Customer --> Details
+Customer --> MakeReservation
+Customer --> ViewReservations
+Customer --> CancelReservation
+
+Operator --> Login
+Operator --> ManageVehicles
+Operator --> ManageStations
+Operator --> Monitor
+
+Technician --> Login
+Technician --> MaintenanceTicket
+Technician --> Repair
+
+ControlOperator --> Login
+ControlOperator --> Monitor
+
+EnergyManager --> Login
+EnergyManager --> Charging
+EnergyManager --> EnergyMonitor
+
+MakeReservation ..> Availability : <<include>>
+MakeReservation ..> Condition : <<include>>
+
+note right of MakeReservation
+  Preconditions:
+  - Customer is authenticated
+  - Requested period is valid
+  - Vehicle passes eligibility checks
+end note
+
+note bottom of ManageVehicles
+  Sprint 1 focuses on Customer
+  and Fleet Operator workflows.
+  Other actor workflows are part
+  of the broader project scope.
+end note
+@enduml
+```
+
+</details>
+
+### Class Diagram
+
+![Class Diagram](<https://www.plantuml.com/plantuml/svg/VLHDRzim3BthLn2v35ZMjBkcGr4lTJ5ZQLBawreeDfC8bIL3eZDa7_zzbEquzZhqP5acttjy97tlIJegSotygpA5T3A7L4ll8oAdjYLXabgpL3yHRiH1PGYO5tI27FCjEY_arfEJATL9iFReu9SOgcmCwtNo88QxKkkPp74C72Y6c4kbw_DLmHa_hCk-IN-eh_w86cPIUh9vW8AXLYaQZxCo45PXS0vxr8WqBz19ibKiQzFsX9Xa_S0bILBMz9MPYofjqogWULK-IaaT-UlMMjsgsk11fHhxABdDi2beM6X9NQ5Yk9L4w4vJFA9-HiULq1XssafYApofd1EoXJHx_9wt7xWbnDmDNT2EhOO5iiF7_rHJzJ5Yz8p36HYPm6JzYm1S-d4NP5bTYM7gC4ZfnVyHQCgyfuDDZZPHCes-JkDRI6OlwoK_dw9ajefdqMp2B_FrwcN--BAC5vja4aC3yeQIaIRpsMEoU8eVRc4ISgVJS8mcgsJ3E9Fvq_CqNiKF356DrPVVLrVjP7IkUbCWpgqUV1w0vQ-3cz7euw3jtHXunbyzNCF1UlAYdRGGVmdlsZo6sXmlpY3lnIeFhhh039GH_H7j9ruqvTB8VOTWDBhhsnx6AJoFKfSekemXzAsvTJmVwWHZETUf_O70xixR8A9sBrYqXE9myYgLciUGDOlpJh1L6HQMHX31iT6dUF6zLtl3HP85Qx3Y2z6I62gCpuWRdq5WhkctbjZfmDyRx9Yd8xXJRL_XCCET2h2LSFyfv39WPlc_OO3NHz7fckHMluFViKDKEm1tqAo7cB7Q8pejYqAP_MK4WRjJJvvmbtGFExwd0vV7Fujp-VyojyQ-tQjkfvgEiDVAiAECmUM8dMFHWQ41_-0lZQXwtc6xvnF_gly2>)
+
+[Open PlantUML source: `UML/class.puml`](<https://github.com/haitemcs/GridPulse/blob/main/UML/class.puml>)
+
+<details>
+<summary>Show PlantUML code</summary>
+
+```plantuml
+@startuml
+title GridPulse - Domain Class Diagram
+skinparam classAttributeIconSize 0
+hide empty members
+
+abstract class User {
+  +id: UUID
+  +fullName: str
+  +email: str
+  -passwordHash: str
+}
+
+class Customer {
+  +licenseNumber: str
+}
+
+class FleetOperator {
+  +employeeId: str
+}
+
+class Station {
+  +id: UUID
+  +name: str
+  +location: str
+  +isActive: bool
+}
+
+class Vehicle {
+  +id: UUID
+  +model: str
+  +plateNumber: str
+  +batteryLevelPercent: float
+  +estimatedRangeKm: float
+  +state: VehicleState
+}
+
+class Reservation {
+  +id: UUID
+  +startAt: datetime
+  +endAt: datetime
+  +status: ReservationStatus
+  +createdAt: datetime
+}
+
+enum VehicleState {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  OUT_OF_SERVICE
+}
+
+enum ReservationStatus {
+  CONFIRMED
+  CANCELLED
+  ACTIVE
+  COMPLETED
+}
+
+User <|-- Customer
+User <|-- FleetOperator
+
+Station "1" o-- "0..*" Vehicle : parks / hosts
+Customer "1" -- "0..*" Reservation : creates
+Vehicle "1" -- "0..*" Reservation : is reserved in
+FleetOperator "1" -- "0..*" Vehicle : manages
+
+Vehicle ..> VehicleState : state value
+Reservation ..> ReservationStatus : status value
+
+note right of Station
+  A Station is a physical fleet
+  location / depot. A vehicle is
+  assigned to one station at a time.
+end note
+
+note bottom of VehicleState
+  Enumeration: a predefined set
+  of values, not a domain entity.
+  It can be stored in a constrained
+  column or a PostgreSQL enum.
+end note
+
+note bottom of Reservation
+  endAt > startAt
+  No overlapping CONFIRMED or ACTIVE
+  reservations for the same vehicle.
+end note
+
+note right of ReservationStatus
+  Reservation status is independent
+  from the vehicle's physical state.
+end note
+@enduml
+```
+
+</details>
+
+### Object Diagram
+
+![Object Diagram](<https://www.plantuml.com/plantuml/svg/PLDDRzim3BthLn2wAx2JhjW238YRT42nD1kSmeVT59kfLUZ3aEXWmx3_FibDOcUxaU-HvkEZl0eaFVL6CtTumvg0rtqWPz3di8JrEUOWmpN9uJTJ3Nm6lXPPbdDsxBNUIOC9AhJY38rKEcLIgnN-bARJEAkTuKoh6ct0NMyEw5F5veV8vukx3vpzkIhm6D2V92bdauXoJ0STvPI-I2b5dcMS3TiKb91vDh-FtuuuvDaoaMYR_wcxvRcF-X2vzRVTbwVo-N4pqNF2LjKQavRgFHnqL1Vueg4IsJpQOLo3m_Ol6BI4vo5TSDPfIPFDXxL5dj-Bmbfva9mT917wNriyeVwEFZgLr7xA60PI9ZOtfRIl-DL4TF4n6qGdqukgUDeM3zl7YUR4dVtRq-ZTdlxnRI_I1UtbUeCIMCV9NchOOESe7itLGzTOmPaAHKtgbBh8znWdZyz3YDiRBQ7s6AK6TWF7icfqzlteiUOgyPPlNQ30h8iRU_NQ4hZZbMRd05GOpG19G6r4WfLTQ1tDfkDJwT5va73igVS87Nhbcbbw992ci5MCud_n5m00>)
+
+[Open PlantUML source: `UML/object.puml`](<https://github.com/haitemcs/GridPulse/blob/main/UML/object.puml>)
+
+<details>
+<summary>Show PlantUML code</summary>
+
+```plantuml
+@startuml
+title GridPulse - Object Diagram (Reservation Snapshot)
+
+object "customer1 : Customer" as Customer1 {
+  id = "C-001"
+  fullName = "Ali"
+  email = "ali@example.com"
+  licenseNumber = "DZ-12345"
+}
+
+object "reservation1 : Reservation" as Reservation1 {
+  id = "R-100"
+  startAt = "2026-12-10 10:00"
+  endAt = "2026-12-10 14:00"
+  status = CONFIRMED
+}
+
+object "vehicle1 : Vehicle" as Vehicle1 {
+  id = "V-021"
+  model = "Tesla Model 3"
+  plateNumber = "12345-116- Annaba"
+  batteryLevelPercent = 90
+  estimatedRangeKm = 380
+  state = AVAILABLE
+}
+
+object "station1 : Station" as Station1 {
+  id = "S-01"
+  name = "Annaba Central Depot"
+  location = "Annaba"
+  isActive = true
+}
+
+Customer1 -- Reservation1 : creates
+Reservation1 -- Vehicle1 : reserves
+Station1 -- Vehicle1 : hosts
+
+note right of Vehicle1
+  The vehicle is AVAILABLE at
+  this snapshot. The reservation
+  is for a future time period.
+  Vehicle state and reservation
+  status are different concepts.
+end note
+@enduml
+```
+
+</details>
+
+### Sequence Diagram
+
+![Sequence Diagram](<https://www.plantuml.com/plantuml/svg/XLLDZzem4BtdLumuWRIesseltKErNPQLa5PRIkYUAY777i1jOgUs0-NVTnmdmU5ZUm7Ry-RvpVFOUR2E6LSLUS8gfrLLP6WInfqsCAciqmLDCrqfmSm11i_Ckg_p6InqvV2d6hv9t8y6m2pGQb8Ia-IoPCh1O7uGz2yvBF1FXTP1ohTOi1eSXWdNoXcTms215isEEQaLp0rDb4DJ8xlPPN1A8yana8PnGd3fIEiRRYNFaVOljPLKqA66DSj-jOF6b2VmA5Id2EPOnYp2N5ktCPX-V_6mfyUajGl6NxmRS0_pR-aIFfWZWqryWEB108BiM2w94i4qBcLQ798cFEwOMfZeS5v7ozQPH4Xka72hQDEXXzu07U_MryizpG-AZf9ZdfSKx2EAWls-HC2R-cPYbBHWoelyfDmDkbLsM4ant8LrZuuXbF7qIC1q-ZATBA519RGsFYDhWc3qli_HazjIH9fE3er0Qwd4Ik_GvAmifTeSvTr0YKPgadcQTI8roeRUcJRQppSjcEFR6gxtzfo-LmN-bTQTKRFSjPw0q6X1QHUWnt9F6i0Zrlx2niVRDH8QGpUR0bNkGljGgElSUxYxlODNOdYk6J2dHc_tbytkkTp8ZER44vm3kfhhN79dhugAYgBnB-JKWnVrjLJlIlmCamOM5BOl35C2iifAXTQ2gNBoYnaCb-Vzzh1iXyD8vFLccBscqyKIfB9I83Z3bANNab3Nsy2JYzY2_xH2kCBzZ6l6sehpkjfWroLBQQcaNiBeoUWR-kds8qp2dlGYYkI1VkY3y0y0>)
+
+[Open PlantUML source: `UML/sequence.puml`](<https://github.com/haitemcs/GridPulse/blob/main/UML/sequence.puml>)
+
+<details>
+<summary>Show PlantUML code</summary>
+
+```plantuml
+@startuml
+title GridPulse - Create Reservation Sequence
+autonumber
+
+actor Customer
+boundary "FastAPI Route\n(View)" as API
+participant "Pydantic Request Schema" as Schema
+control "Reservation Presenter" as Presenter
+control "Reservation Service" as Service
+entity "Vehicle Repository" as VehicleRepo
+entity "Reservation Repository" as ReservationRepo
+database PostgreSQL as DB
+
+Customer -> API : POST /reservations
+API -> Schema : validate request body
+Schema --> API : validated request data
+
+API -> Presenter : create_reservation(data, authenticatedUser)
+Presenter -> Service : make_reservation(data, customerId)
+
+Service -> VehicleRepo : get_by_id(vehicleId)
+VehicleRepo -> DB : SELECT vehicle
+DB --> VehicleRepo : vehicle row
+VehicleRepo --> Service : vehicle
+
+Service -> ReservationRepo : find_overlapping(vehicleId, period)
+ReservationRepo -> DB : SELECT overlapping reservations
+DB --> ReservationRepo : matching rows
+ReservationRepo --> Service : existing reservations
+
+alt Vehicle does not exist
+  Service --> Presenter : not found
+  Presenter --> API : error result
+  API --> Customer : 404 Not Found
+else Vehicle is not eligible or period conflicts
+  Service --> Presenter : reservation rejected
+  Presenter --> API : conflict result
+  API --> Customer : 409 Conflict
+else Request and business rules are valid
+  Service -> ReservationRepo : save(reservation)
+  ReservationRepo -> DB : INSERT inside transaction
+  DB --> ReservationRepo : saved reservation
+  ReservationRepo --> Service : created reservation
+  Service --> Presenter : success result
+  Presenter --> API : response data
+  API --> Customer : 201 Created
+end
+@enduml
+```
+
+</details>
+
+### Vehicle State Machine
+
+![Vehicle State Machine](<https://www.plantuml.com/plantuml/svg/TLDBRuCm3BxpAtoUrEw-mrHMTLAbZafzNQeAfS60jP14IUXXltuEensZtGb8_3tysSny42wqZKgEJoUOJ5uXFQJBLVgsMi0BNB0cgH0SLkG3EYn0w098UuioO97y5aVeCiltsuZhIFFWo2RzsPZPOMYTpgy2nvwIZ0OhlCVYD4H-fCjijyZIRFu8QvqvAsoWmD2vEeriZT7MiBaUb0mlxqrQGIwNfh6AkOk7DiS4w_qkNx_dsyNci9mFMAYnndjYKNYEBP33QmiZltSC7XsPrkUb8DKw72PpLzjgBqgybOxk7yOHtOasrCRH5yzKcy0JfweEOChVF993dxSK6ixyCDfJqUr4QHm8fOmKCPbfia5sVEa-elSBIOIczO7tWfG2MQFyX484zDC4UP-Yue_isOHWcgWxS7bLzhnuq0ZI0RNGidF2g8JDy2oeqcmb610WMSiqwFvd_nlBhJNoiHfGKTKDAZRMUXpmpFYD_vPl>)
+
+[Open PlantUML source: `UML/state-machine.puml`](<https://github.com/haitemcs/GridPulse/blob/main/UML/state-machine.puml>)
+
+<details>
+<summary>Show PlantUML code</summary>
+
+```plantuml
+@startuml
+title GridPulse - Vehicle State Machine
+
+[*] --> AVAILABLE : vehicle registered and inspected
+
+AVAILABLE --> IN_USE : start_trip
+IN_USE --> AVAILABLE : return_vehicle [inspection passed]
+IN_USE --> MAINTENANCE : return_vehicle [problem detected]
+
+AVAILABLE --> MAINTENANCE : report_problem
+MAINTENANCE --> AVAILABLE : repair_completed [inspection passed]
+MAINTENANCE --> OUT_OF_SERVICE : repair_impossible / retire_vehicle
+AVAILABLE --> OUT_OF_SERVICE : serious_failure
+IN_USE --> OUT_OF_SERVICE : unsafe_failure
+
+OUT_OF_SERVICE --> MAINTENANCE : repair_authorized
+
+note right of AVAILABLE
+  Vehicle can be considered for
+  allocation. The reservation service
+  must still check the requested dates.
+end note
+
+note bottom of MAINTENANCE
+  Vehicles in maintenance cannot
+  be assigned to a customer.
+end note
+
+note bottom of OUT_OF_SERVICE
+  Vehicle is not eligible for use.
+end note
+@enduml
+```
+
+</details>
+
+### Component Diagram
+
+![Component Diagram](<https://www.plantuml.com/plantuml/svg/ZLLDRzim3BtxLn0vhS2I0JlkK3J8CAp3iBbDrzCkYap7mcp9a-WEtgyV9Nz4TknYDvbyV8-aIFdEaR3KL6LIOav01gmw5mIPiYX96PsuNqhNmeeAfAbger7JaTeIWOFU9qAIiN1e79aARJ92OFD9EDgdz_3vwIa5FlpKRvuL_e5z9cf2UxC1uRmzZjatLF11IU6buJ1uEYmxO_0ZEhGl7JAr_A6PDY37hpNuaKzAOW17zjuSHprZeIGN6qVqjbVGZrWRfxWpxL0kLtzy-BelPO5LUnFJUEnQdl_54mNCkLBZw6oH8-2Z874IhgjW-4YKxr8k9CBcVjhyW0ks2IWI--7mC136zWc-B_AXGTjsoDwoXBgKEu66gbQIc8VCcp5C9cotjtxQu4COo2EyWo_7xzyINo1ikqBPLrlpeZ9qYOVkThUZm-BlXbV29TVZuiFZIrjYcVf7ikaaUQ9XWfP8BhxNiecXlWKBUi6ydQD6mJNIMMzNyXZ8hz6ZmBYVIysHnjXCQK7pVFa2Xxbbs6KBhiLNaTeGzW-SoVlfJhkiCZYrC5s17JE7-ZeVNmC_ZmnbGDw2q1a8nXkh_Y98KPPeTmcorQjqKYT3F7r1QpwOqMgFe-r0M1oQ6aH5NPTzDabfpae6sJfAMUdSyajh6qaD1ulkcN3hcOox7pqEoa7DGSeHQhvjGbbemthjMnyDWdEwpZQIkECJ_mx-0G00>)
+
+[Open PlantUML source: `UML/component.puml`](<https://github.com/haitemcs/GridPulse/blob/main/UML/component.puml>)
+
+<details>
+<summary>Show PlantUML code</summary>
+
+```plantuml
+@startuml
+title GridPulse - Backend Component Diagram
+left to right direction
+skinparam componentStyle uml2
+
+actor Customer
+
+component "FastAPI HTTP API\n(View Adapter)" as API
+component "Authentication Component" as Auth
+component "Reservation Presenter" as Presenter
+component "Reservation Service" as ReservationService
+component "Vehicle Service" as VehicleService
+component "Vehicle Repository Adapter\n(SQLAlchemy)" as VehicleRepo
+component "Reservation Repository Adapter\n(SQLAlchemy)" as ReservationRepo
+component "PostgreSQL Database" as Database
+
+interface "IAuthentication" as IAuth
+interface "IReservationUseCase" as IReservation
+interface "IVehicleQuery" as IVehicle
+interface "IVehicleRepository" as IVehicleRepo
+interface "IReservationRepository" as IReservationRepo
+
+Customer --> API : HTTPS / JSON
+
+Auth - IAuth : provides
+API ..> IAuth : requires
+
+ReservationService - IReservation : provides
+API ..> IReservation : requires
+
+VehicleService - IVehicle : provides
+API ..> IVehicle : requires
+
+ReservationService ..> IVehicleRepo : requires
+VehicleRepo - IVehicleRepo : provides
+
+ReservationService ..> IReservationRepo : requires
+ReservationRepo - IReservationRepo : provides
+
+Presenter ..> IReservation : coordinates
+VehicleRepo --> Database : SQLAlchemy
+ReservationRepo --> Database : SQLAlchemy
+
+note right of IAuth
+  Provided by Authentication.
+  Required by the API to identify
+  and authorize the caller.
+end note
+
+note bottom of IReservationRepo
+  Repository interfaces are required
+  by application logic and provided
+  by infrastructure adapters.
+end note
+
+note bottom of Database
+  PostgreSQL is the persistence
+  technology, not a repository
+  interface.
+end note
+@enduml
+```
+
+</details>
+
+### Deployment Diagram
+
+![Deployment Diagram](<https://www.plantuml.com/plantuml/svg/ZLDDJ-Cm4BtxLunwWWDmHwY2jdmAs40uxiKuGsgHsCOpwOBG_lSTkqdbSbhbOe_VU_Fc8-V4ElBGTyhv1c6s78XzZn5MkB46Pt1srkJJV0wQODbPT0pVIaZsJHk6sIBwFoI44tZmhxP3k0XXbh1NqJj6rwY_e_QD9uQbxyF06R_i_D10ZN63yMUYZFqUYIjlteLnwLhhC6kFaGbmfOalgbiHTwm5a-Nm4yt0rhjBjx7YfHVdMt61xf1xjLn7srH3HmWBBGbSyziTw10Wo4stU9XpZqy5hVhYjNVGO90uEcEHX1ZnOx0HKrewva_Uif-BwAupbLJRHgoVxl-tXDMYhA3Hh5-rs2ugM8snRRyMXTtf1SYiiTSoYTwsKQSybD4FkwiuJDyqIZWwckztxnHkNbwgMZJkwb-FQkyjWKkVfr3K6Q9dRtpQEqQ8jbqp-BSzSVKyE5cZSROoXywQR2kH3H8fwyXA__Iq3sQY7glaDad_q2_yg9fzH8A0aInnskk8NKwWErMcI-qj5C_b97_CFm00>)
+
+[Open PlantUML source: `UML/deployment.puml`](<https://github.com/haitemcs/GridPulse/blob/main/UML/deployment.puml>)
+
+<details>
+<summary>Show PlantUML code</summary>
+
+```plantuml
+@startuml
+title GridPulse - Deployment Diagram
+
+node "Customer Device" <<device>> as Client {
+  artifact "Browser / Mobile App" as Frontend
+}
+
+node "Host Computer / Cloud Server" <<device>> as Host {
+  node "Docker Engine" as Docker {
+    node "FastAPI Container" <<executionEnvironment>> as APIContainer {
+      artifact "GridPulse Backend\n(app package)" as Backend
+      artifact "Python dependencies\n(requirements.txt)" as Requirements
+    }
+
+    node "PostgreSQL Container" <<executionEnvironment>> as DBContainer {
+      database "GridPulse Database" as DB
+      artifact "Database schema / migrations" as Migrations
+    }
+  }
+}
+
+Frontend --> APIContainer : HTTPS / JSON
+APIContainer --> DBContainer : PostgreSQL protocol
+
+note right of APIContainer
+  Runs the FastAPI application
+  process inside a Docker container.
+end note
+
+note right of DBContainer
+  Stores persistent relational
+  application data.
+end note
+@enduml
+```
+
+</details>
+
+---
+
+All diagrams are an initial design baseline and should evolve together as the requirements and implementation become more precise.
