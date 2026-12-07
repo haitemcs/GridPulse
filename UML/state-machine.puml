@@ -1,0 +1,32 @@
+@startuml
+title GridPulse - Vehicle State Machine
+
+[*] --> AVAILABLE : vehicle registered and inspected
+
+AVAILABLE --> IN_USE : start_trip
+IN_USE --> AVAILABLE : return_vehicle [inspection passed]
+IN_USE --> MAINTENANCE : return_vehicle [problem detected]
+
+AVAILABLE --> MAINTENANCE : report_problem
+MAINTENANCE --> AVAILABLE : repair_completed [inspection passed]
+MAINTENANCE --> OUT_OF_SERVICE : repair_impossible / retire_vehicle
+AVAILABLE --> OUT_OF_SERVICE : serious_failure
+IN_USE --> OUT_OF_SERVICE : unsafe_failure
+
+OUT_OF_SERVICE --> MAINTENANCE : repair_authorized
+
+note right of AVAILABLE
+  Vehicle can be considered for
+  allocation. The reservation service
+  must still check the requested dates.
+end note
+
+note bottom of MAINTENANCE
+  Vehicles in maintenance cannot
+  be assigned to a customer.
+end note
+
+note bottom of OUT_OF_SERVICE
+  Vehicle is not eligible for use.
+end note
+@enduml
