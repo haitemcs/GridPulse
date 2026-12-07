@@ -1,0 +1,71 @@
+@startuml
+title GridPulse - Use Case Diagram
+left to right direction
+skinparam packageStyle rectangle
+
+actor Customer
+actor "Fleet Operator" as Operator
+actor "Maintenance Technician" as Technician
+actor "Energy Manager" as EnergyManager
+actor "Control Centre Operator" as ControlOperator
+
+rectangle "GridPulse" {
+  usecase "Register account" as Register
+  usecase "Log in" as Login
+  usecase "Search vehicles" as Search
+  usecase "View vehicle details" as Details
+  usecase "Make reservation" as MakeReservation
+  usecase "Check availability" as Availability
+  usecase "Check vehicle condition" as Condition
+  usecase "View reservations" as ViewReservations
+  usecase "Cancel reservation" as CancelReservation
+  usecase "Manage vehicles" as ManageVehicles
+  usecase "Manage stations" as ManageStations
+  usecase "Handle maintenance ticket" as MaintenanceTicket
+  usecase "Perform repair" as Repair
+  usecase "Monitor fleet and incidents" as Monitor
+  usecase "Manage charging schedule" as Charging
+  usecase "Monitor energy consumption" as EnergyMonitor
+}
+
+Customer --> Register
+Customer --> Login
+Customer --> Search
+Customer --> Details
+Customer --> MakeReservation
+Customer --> ViewReservations
+Customer --> CancelReservation
+
+Operator --> Login
+Operator --> ManageVehicles
+Operator --> ManageStations
+Operator --> Monitor
+
+Technician --> Login
+Technician --> MaintenanceTicket
+Technician --> Repair
+
+ControlOperator --> Login
+ControlOperator --> Monitor
+
+EnergyManager --> Login
+EnergyManager --> Charging
+EnergyManager --> EnergyMonitor
+
+MakeReservation ..> Availability : <<include>>
+MakeReservation ..> Condition : <<include>>
+
+note right of MakeReservation
+  Preconditions:
+  - Customer is authenticated
+  - Requested period is valid
+  - Vehicle passes eligibility checks
+end note
+
+note bottom of ManageVehicles
+  Sprint 1 focuses on Customer
+  and Fleet Operator workflows.
+  Other actor workflows are part
+  of the broader project scope.
+end note
+@enduml
