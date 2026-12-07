@@ -1,0 +1,48 @@
+@startuml
+title GridPulse - Create Reservation Sequence
+autonumber
+
+actor Customer
+boundary "FastAPI Route\n(View)" as API
+participant "Pydantic Request Schema" as Schema
+control "Reservation Presenter" as Presenter
+control "Reservation Service" as Service
+entity "Vehicle Repository" as VehicleRepo
+entity "Reservation Repository" as ReservationRepo
+database PostgreSQL as DB
+
+Customer -> API : POST /reservations
+API -> Schema : validate request body
+Schema --> API : validated request data
+
+API -> Presenter : create_reservation(data, authenticatedUser)
+Presenter -> Service : make_reservation(data, customerId)
+
+Service -> VehicleRepo : get_by_id(vehicleId)
+VehicleRepo -> DB : SELECT vehicle
+DB --> VehicleRepo : vehicle row
+VehicleRepo --> Service : vehicle
+
+Service -> ReservationRepo : find_overlapping(vehicleId, period)
+ReservationRepo -> DB : SELECT overlapping reservations
+DB --> ReservationRepo : matching rows
+ReservationRepo --> Service : existing reservations
+
+alt Vehicle does not exist
+  Service --> Presenter : not found
+  Presenter --> API : error result
+  API --> Customer : 404 Not Found
+else Vehicle is not eligible or period conflicts
+  Service --> Presenter : reservation rejected
+  Presenter --> API : conflict result
+  API --> Customer : 409 Conflict
+else Request and business rules are valid
+  Service -> ReservationRepo : save(reservation)
+  ReservationRepo -> DB : INSERT inside transaction
+  DB --> ReservationRepo : saved reservation
+  ReservationRepo --> Service : created reservation
+  Service --> Presenter : success result
+  Presenter --> API : response data
+  API --> Customer : 201 Created
+end
+@enduml
