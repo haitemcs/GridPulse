@@ -1,4 +1,5 @@
 from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 from app.models import ReservationStatus, UserRole, VehicleState
@@ -25,6 +26,7 @@ class TokenResponse(BaseModel):
 
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
     id: str
     full_name: str
     email: EmailStr
@@ -38,6 +40,7 @@ class StationCreate(BaseModel):
 
 class StationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
     id: str
     name: str
     location: str
@@ -62,6 +65,7 @@ class VehicleUpdate(BaseModel):
 
 class VehicleResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
     id: str
     model: str
     plate_number: str
@@ -80,13 +84,16 @@ class ReservationCreate(BaseModel):
     def validate_period(self):
         if self.end_at <= self.start_at:
             raise ValueError("end_at must be later than start_at")
+
         if self.start_at.tzinfo is None or self.end_at.tzinfo is None:
             raise ValueError("start_at and end_at must include a timezone")
+
         return self
 
 
 class ReservationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
     id: str
     customer_id: str
     vehicle_id: str
