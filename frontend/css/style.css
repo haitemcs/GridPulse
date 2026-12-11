@@ -861,3 +861,21 @@ td:first-child {
 .text-button:hover { text-decoration: underline; }
 
 .id-cell { max-width: 190px; overflow-wrap: anywhere; font-family: monospace; font-size: 9px; }
+
+
+/* Leaflet charging station maps */
+.map-panel { margin-top: 18px; overflow: hidden; }
+#station-map { height: 390px; width: 100%; z-index: 1; background: #edf2ef; }
+.map-legend { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.legend-dot.virtual { background: #26ad78; }
+.legend-dot.real { background: #5b9fc5; margin-left: 8px; }
+.map-footnote { padding: 10px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+.station-picker { height: 230px; width: 100%; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; z-index: 1; }
+.map-picker-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.map-picker-heading span { color: var(--muted); font-size: 9px; }
+.station-checkbox { display: flex; align-items: center; gap: 8px; margin: 13px 0; color: var(--ink); font-size: 11px; }
+.station-checkbox input { accent-color: var(--green); }
+.station-edit-button { margin-left: 5px; }
+.map-popup-edit { margin-top: 6px; border: 0; border-radius: 5px; background: var(--green); color: #fff; padding: 5px 8px; cursor: pointer; }
+@media (max-width: 760px) { #station-map { height: 300px; } .map-picker-heading { align-items: flex-start; flex-direction: column; gap: 0; } }
