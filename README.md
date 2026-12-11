@@ -77,3 +77,53 @@ pytest -q
 - The reservation service locks the vehicle row before checking overlapping reservations. This serializes competing reservation attempts for the same vehicle on PostgreSQL.
 - The included HMAC bearer-token implementation is a lightweight project baseline. Configure a strong `SECRET_KEY` and replace it with a standards-based OAuth2/JWT provider before production deployment.
 - Database schema creation is automatic for this student-project increment. Use Alembic migrations before evolving a production database.
+
+## Hosted PostgreSQL and server deployment
+
+### Architecture
+
+- **Neon** hosts the managed PostgreSQL database.
+- **Render** runs the FastAPI server and serves the frontend from the same origin.
+- **GitHub** stores the application source and the Render deployment blueprint.
+
+### Deploy
+
+1. Create a PostgreSQL project in [Neon](https://neon.com/).
+2. Copy its connection string from the Neon dashboard. Keep it private.
+3. In Render, create a new Blueprint and connect this GitHub repository.
+4. Select branch `feature/sprint-1-backend` if prompted.
+5. When Render requests `DATABASE_URL`, paste the Neon connection string.
+6. Render generates `SECRET_KEY` automatically and deploys the service.
+7. Open the Render service URL. The frontend and API are served from the same domain; `/health` is the health-check endpoint and `/docs` contains the API documentation.
+
+The application automatically converts standard `postgres://` and `postgresql://` connection strings to the installed psycopg 3 SQLAlchemy driver. Do not commit the Neon URL, database password, or production secrets to GitHub.
+
+### Database schema
+
+The SQL DDL for all current tables is in `database/schema.sql`. The SQLAlchemy models in `app/models.py` are the application's runtime model definitions. On startup, SQLAlchemy creates any missing tables. The SQL file is for inspecting or manually creating the schema in an empty database; do not run it after the tables already exist.
+
+### Create the administrator in the hosted database
+
+After deployment, set your hosted Neon URL as `DATABASE_URL` in your local PowerShell session, then run the admin setup script once:
+
+```powershell
+$env:DATABASE_URL = "PASTE_YOUR_NEON_CONNECTION_STRING"
+$env:SECRET_KEY = "USE_THE_SAME_SECRET_KEY_AS_RENDER"
+python scripts/setup_admin.py
+```
+
+Enter the password in the hidden prompt. This creates or promotes the administrator in the hosted database. Use the exact same `SECRET_KEY` value configured on Render so login tokens remain valid. Do not share or commit either secret. Do not run the script again unless you intend to reset the administrator password.
+
+### Local Docker PostgreSQL
+
+Copy `.env.example` to `.env`, set a strong local `SECRET_KEY`, and run:
+
+```powershell
+docker compose up --build
+```
+
+The local Compose database is separate from the hosted Neon database.
+
+### Free-tier limitations
+
+Render's free web service can spin down after inactivity. Neon's free database can scale to zero and has monthly compute and storage limits. This setup is suitable for a student demonstration, not a production uptime guarantee. Review current provider limits before using it for real customers.
