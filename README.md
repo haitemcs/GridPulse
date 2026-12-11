@@ -102,6 +102,26 @@ The application automatically converts standard `postgres://` and `postgresql://
 
 The SQL DDL for all current tables is in `database/schema.sql`. The SQLAlchemy models in `app/models.py` are the application's runtime model definitions. On startup, SQLAlchemy creates any missing tables. The SQL file is for inspecting or manually creating the schema in an empty database; do not run it after the tables already exist.
 
+### Move existing local SQLite data to Neon
+
+If your local `gridpulse.db` contains demo users, vehicles, stations, reservations, or maintenance requests, migrate it before using the hosted app:
+
+```powershell
+cd E:\\GridPulse
+git pull origin feature/sprint-1-backend
+
+# Ensure the latest local SQLite schema is created and updated.
+Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+python -c "from app.db import create_tables; create_tables()"
+
+# Set the Neon connection string and copy the local records.
+$env:SOURCE_DATABASE_URL = "sqlite:///./gridpulse.db"
+$env:DATABASE_URL = "PASTE_YOUR_NEON_CONNECTION_STRING"
+python scripts/migrate_sqlite_to_postgres.py
+```
+
+The migration script refuses to copy into a PostgreSQL database that already contains rows, so use a new empty Neon database. It copies all current application tables in foreign-key order and reports the row counts. Keep the local SQLite file as a backup until you verify the hosted data.
+
 ### Create the administrator in the hosted database
 
 After deployment, set your hosted Neon URL as `DATABASE_URL` in your local PowerShell session, then run the admin setup script once:
