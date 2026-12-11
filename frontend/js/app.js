@@ -1,4 +1,7 @@
-var API_BASE_URL = "http://127.0.0.1:8000";
+// Same-origin API in production; separate local frontend server during development.
+var API_BASE_URL = (window.location.port === "5500" || window.location.port === "5501")
+  ? "http://127.0.0.1:8000"
+  : "";
 
 var elements = {
   totalVehicles: document.getElementById("total-vehicles"),
