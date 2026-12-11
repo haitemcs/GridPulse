@@ -35,6 +35,21 @@ class ReservationStatus(str, Enum):
     COMPLETED = "COMPLETED"
 
 
+class MaintenanceStatus(str, Enum):
+    OPEN = "OPEN"
+    SCHEDULED = "SCHEDULED"
+    IN_PROGRESS = "IN_PROGRESS"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+
+
+class MaintenancePriority(str, Enum):
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    URGENT = "URGENT"
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -64,6 +79,9 @@ class User(Base):
     )
     reservations: Mapped[list["Reservation"]] = relationship(
         back_populates="customer"
+    )
+    maintenance_requests: Mapped[list["MaintenanceRequest"]] = relationship(
+        back_populates="reported_by"
     )
 
 
@@ -117,6 +135,9 @@ class Vehicle(Base):
     reservations: Mapped[list["Reservation"]] = relationship(
         back_populates="vehicle"
     )
+    maintenance_requests: Mapped[list["MaintenanceRequest"]] = relationship(
+        back_populates="vehicle"
+    )
 
 
 class Reservation(Base):
@@ -157,3 +178,51 @@ class Reservation(Base):
     )
     customer: Mapped[User] = relationship(back_populates="reservations")
     vehicle: Mapped[Vehicle] = relationship(back_populates="reservations")
+
+
+class MaintenanceRequest(Base):
+    __tablename__ = "maintenance_requests"
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid4()),
+    )
+    vehicle_id: Mapped[str] = mapped_column(
+        ForeignKey("vehicles.id"),
+        nullable=False,
+        index=True,
+    )
+    reported_by_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True,
+    )
+    description: Mapped[str] = mapped_column(String(1000), nullable=False)
+    priority: Mapped[MaintenancePriority] = mapped_column(
+        SAEnum(MaintenancePriority),
+        default=MaintenancePriority.MEDIUM,
+        nullable=False,
+    )
+    status: Mapped[MaintenanceStatus] = mapped_column(
+        SAEnum(MaintenanceStatus),
+        default=MaintenanceStatus.OPEN,
+        nullable=False,
+    )
+    scheduled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    vehicle: Mapped[Vehicle] = relationship(back_populates="maintenance_requests")
+    reported_by: Mapped[User] = relationship(back_populates="maintenance_requests")
