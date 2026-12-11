@@ -281,14 +281,14 @@ function renderReservations() {
     document.getElementById("reservation-table-description").textContent = "Customer, vehicle, booking period and reservation status.";
     head.innerHTML = '<tr><th>RESERVATION ID</th><th>CUSTOMER ID</th><th>CUSTOMER</th><th>EMAIL</th><th>VEHICLE</th><th>PLATE</th><th>STATION</th><th>START</th><th>END</th><th>STATUS</th><th>CREATED</th></tr>';
     elements.reservationTable.innerHTML = reservations.length ? reservations.map(function (item) {
-      return '<tr><td title="' + escapeHTML(item.id) + '">' + shortId(item.id) + '</td>' +
-        '<td title="' + escapeHTML(item.customer_id) + '">' + shortId(item.customer_id) + '</td>' +
+      return '<tr><td title="' + escapeHTML(item.id) + '">' + escapeHTML(item.id) + '</td>' +
+        '<td title="' + escapeHTML(item.customer_id) + '">' + escapeHTML(item.customer_id) + '</td>' +
         '<td>' + escapeHTML(item.customer_name) + '</td><td>' + escapeHTML(item.customer_email) + '</td>' +
         '<td>' + escapeHTML(item.vehicle_model) + '</td><td>' + escapeHTML(item.plate_number) + '</td><td>' + escapeHTML(item.station_name) + '</td>' +
         '<td>' + formatDateTime(item.start_at) + '</td><td>' + formatDateTime(item.end_at) + '</td>' +
         '<td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td>' +
         '<td>' + formatDateTime(item.created_at) + '</td></tr>';
-    }).join("") : '<tr><td colspan="10" class="table-message">No reservations have been made yet.</td></tr>';
+    }).join("") : '<tr><td colspan="11" class="table-message">No reservations have been made yet.</td></tr>';
   } else {
     document.getElementById("reservation-table-title").textContent = "My reservations";
     document.getElementById("reservation-table-description").textContent = "Your booking history and current reservations.";
@@ -310,8 +310,8 @@ function renderMaintenance() {
     document.getElementById("maintenance-table-description").textContent = "Review issues reported by users and update their progress.";
     head.innerHTML = '<tr><th>REQUEST ID</th><th>USER ID</th><th>REPORTED BY</th><th>VEHICLE</th><th>ISSUE</th><th>PRIORITY</th><th>STATUS</th><th>SCHEDULED</th><th>REPORTED</th><th>ACTION</th></tr>';
     elements.maintenanceTable.innerHTML = maintenanceRequests.length ? maintenanceRequests.map(function (item) {
-      return '<tr><td title="' + escapeHTML(item.id) + '">' + shortId(item.id) + '</td>' +
-        '<td title="' + escapeHTML(item.reported_by_id) + '">' + shortId(item.reported_by_id) + '</td>' +
+      return '<tr><td title="' + escapeHTML(item.id) + '">' + escapeHTML(item.id) + '</td>' +
+        '<td title="' + escapeHTML(item.reported_by_id) + '">' + escapeHTML(item.reported_by_id) + '</td>' +
         '<td>' + escapeHTML(item.reporter_name) + '<br><span class="muted-cell">' + escapeHTML(item.reporter_email) + '</span></td>' +
         '<td>' + escapeHTML(item.vehicle_model) + '<br><span class="muted-cell">' + escapeHTML(item.plate_number) + '</span></td>' +
         '<td class="issue-cell">' + escapeHTML(item.description) + '</td><td>' + formatStatus(item.priority) + '</td>' +
