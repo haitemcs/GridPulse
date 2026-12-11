@@ -30,7 +30,6 @@ var elements = {
 var vehicles = [];
 var stations = [];
 var currentUser = null;
-var currentUser = null;
 
 function isFleetManager() {
   return currentUser && (currentUser.role === "ADMIN" || currentUser.role === "FLEET_OPERATOR");
@@ -122,6 +121,8 @@ function renderAccount() {
   });
 
   document.getElementById("admin-banner").hidden = !isAdmin();
+  var adminLink = document.getElementById("admin-nav-link");
+  if (adminLink) adminLink.hidden = !isAdmin();
 }
 
 function renderVehicles() {
@@ -185,7 +186,6 @@ async function loadDashboard() {
     renderStats();
     renderVehicles();
     renderStations();
-    renderAdminSelectors();
     setConnection(true);
   } catch (error) {
     setConnection(false);
