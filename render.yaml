@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: gridpulse
+    runtime: python
+    plan: free
+    branch: feature/sprint-1-backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GRIDPULSE_ADMIN_EMAIL
+        value: haitemamirat2006@gmail.com

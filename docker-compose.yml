@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: gridpulse
+      POSTGRES_USER: gridpulse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gridpulse_dev}
+    ports:
+      - "5432:5432"
+    volumes:
+      - gridpulse_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gridpulse -d gridpulse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://gridpulse:${POSTGRES_PASSWORD:-gridpulse_dev}@db:5432/gridpulse
+      SECRET_KEY: ${SECRET_KEY:-local-development-only-change-this-secret}
+      GRIDPULSE_ADMIN_EMAIL: ${GRIDPULSE_ADMIN_EMAIL:-haitemamirat2006@gmail.com}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  gridpulse_data:

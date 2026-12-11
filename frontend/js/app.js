@@ -1,0 +1,767 @@
+// Same-origin API in production; separate local frontend server during development.
+var API_BASE_URL = (window.location.port === "5500" || window.location.port === "5501")
+  ? "http://127.0.0.1:8000"
+  : "";
+
+var elements = {
+  totalVehicles: document.getElementById("total-vehicles"),
+  availableVehicles: document.getElementById("available-vehicles"),
+  inUseVehicles: document.getElementById("in-use-vehicles"),
+  totalStations: document.getElementById("total-stations"),
+  activeStations: document.getElementById("active-stations"),
+  vehicleTable: document.getElementById("vehicle-table"),
+  vehicleCount: document.getElementById("vehicle-count"),
+  stationList: document.getElementById("station-list"),
+  stationCount: document.getElementById("station-count"),
+  search: document.getElementById("vehicle-search"),
+  filter: document.getElementById("status-filter"),
+  refresh: document.getElementById("refresh-button"),
+  loginDialog: document.getElementById("login-dialog"),
+  loginForm: document.getElementById("login-form"),
+  loginError: document.getElementById("login-error"),
+  authStatus: document.getElementById("auth-status"),
+  liveIndicator: document.querySelector(".live-indicator"),
+  profileName: document.getElementById("profile-name"),
+  profileAvatar: document.getElementById("profile-avatar"),
+  accountButton: document.getElementById("account-button"),
+  logoutButton: document.getElementById("logout-button"),
+  vehicleDialog: document.getElementById("vehicle-dialog"),
+  stationDialog: document.getElementById("station-dialog"),
+  editVehicleDialog: document.getElementById("edit-vehicle-dialog"),
+  reservationForm: document.getElementById("reservation-form"),
+  reservationTable: document.getElementById("reservation-table"),
+  maintenanceForm: document.getElementById("maintenance-form"),
+  maintenanceTable: document.getElementById("maintenance-table"),
+  stationMap: document.getElementById("station-map"),
+  stationPicker: document.getElementById("station-picker")
+};
+
+var vehicles = [];
+var stations = [];
+var currentUser = null;
+var reservations = [];
+var maintenanceRequests = [];
+var stationMap = null;
+var stationPickerMap = null;
+var stationPickerMarker = null;
+var editingStationId = null;
+
+function isFleetManager() {
+  return currentUser && (currentUser.role === "ADMIN" || currentUser.role === "FLEET_OPERATOR");
+}
+
+function isAdmin() {
+  return currentUser && currentUser.role === "ADMIN";
+}
+
+function showMessage(element, message) {
+  element.textContent = message || "";
+}
+
+function setConnection(connected) {
+  elements.liveIndicator.classList.toggle("connected", connected);
+  elements.liveIndicator.classList.toggle("error", !connected);
+  elements.liveIndicator.lastChild.textContent = connected ? " API connected" : " API unavailable";
+}
+
+async function apiRequest(path, options) {
+  options = options || {};
+  var headers = { "Content-Type": "application/json" };
+  var token = localStorage.getItem("gridpulse_token");
+
+  if (token) headers.Authorization = "Bearer " + token;
+  if (options.headers) {
+    Object.keys(options.headers).forEach(function (key) {
+      headers[key] = options.headers[key];
+    });
+  }
+
+  var response = await fetch(API_BASE_URL + path, {
+    method: options.method || "GET",
+    headers: headers,
+    body: options.body
+  });
+
+  if (!response.ok) {
+    var message = "Request failed (" + response.status + ")";
+    try {
+      var data = await response.json();
+      if (data.detail) message = data.detail;
+    } catch (error) {}
+    if (response.status === 401 && path !== "/auth/login") {
+      localStorage.removeItem("gridpulse_token");
+      currentUser = null;
+      renderAccount();
+    }
+    throw new Error(message);
+  }
+
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+function escapeHTML(value) {
+  return String(value == null ? "" : value)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatStatus(status) {
+  return String(status || "UNKNOWN").replace(/_/g, " ").toLowerCase()
+    .replace(/(^| )\w/g, function (letter) { return letter.toUpperCase(); });
+}
+
+function statusClass(status) {
+  return String(status || "").toLowerCase().replace(/_/g, "-");
+}
+
+function renderAccount() {
+  var signedIn = Boolean(currentUser);
+  elements.profileName.textContent = signedIn ? currentUser.full_name : "Guest";
+  elements.profileAvatar.textContent = signedIn
+    ? currentUser.full_name.split(/\s+/).map(function (part) { return part[0]; }).join("").slice(0, 2).toUpperCase()
+    : "GP";
+  elements.authStatus.textContent = signedIn ? currentUser.role.replace(/_/g, " ") : "Not signed in";
+  elements.accountButton.textContent = signedIn ? "↗" : "↗";
+  elements.accountButton.setAttribute("aria-label", signedIn ? "Sign out" : "Sign in");
+  elements.logoutButton.hidden = !signedIn;
+  document.getElementById("login-button-top").hidden = signedIn;
+
+  document.querySelectorAll(".admin-only").forEach(function (element) {
+    element.hidden = !isAdmin();
+  });
+  document.querySelectorAll(".fleet-manager-only").forEach(function (element) {
+    element.hidden = !isFleetManager();
+  });
+
+  document.getElementById("admin-banner").hidden = !isAdmin();
+  document.getElementById("reservation-create-panel").hidden = !currentUser || currentUser.role !== "CUSTOMER";
+  document.getElementById("maintenance-create-panel").hidden = !currentUser;
+  document.getElementById("my-reservations-panel").hidden = !currentUser;
+  document.getElementById("my-maintenance-panel").hidden = !currentUser;
+  var adminLink = document.getElementById("admin-nav-link");
+  if (adminLink) adminLink.hidden = !isAdmin();
+}
+
+function renderVehicles() {
+  var search = elements.search.value.trim().toLowerCase();
+  var filter = elements.filter.value;
+  var filtered = vehicles.filter(function (vehicle) {
+    var text = [vehicle.model, vehicle.plate_number, vehicle.state].join(" ").toLowerCase();
+    return text.includes(search) && (filter === "ALL" || vehicle.state === filter);
+  });
+
+  if (!filtered.length) {
+    elements.vehicleTable.innerHTML = '<tr><td colspan="' + (isAdmin() ? 6 : 5) + '" class="table-message">No vehicles match your search.</td></tr>';
+  } else {
+    elements.vehicleTable.innerHTML = filtered.map(function (vehicle) {
+      var battery = Math.max(0, Math.min(100, Number(vehicle.battery_level_percent) || 0));
+      return '<tr>' +
+        '<td><div class="vehicle-name"><span class="vehicle-symbol">▣</span><span>' + escapeHTML(vehicle.model) + '</span></div></td>' +
+        '<td>' + escapeHTML(vehicle.plate_number) + '</td>' +
+        '<td><div class="battery-cell"><div class="battery-label"><span>' + battery + '%</span></div><div class="battery-track"><div class="battery-fill ' + (battery < 25 ? "low" : "") + '" style="width:' + battery + '%"></div></div></div></td>' +
+        '<td>' + (Number(vehicle.estimated_range_km) || 0).toLocaleString() + ' km</td>' +
+        '<td><span class="status ' + statusClass(vehicle.state) + '">' + formatStatus(vehicle.state) + '</span></td>' +
+        (isAdmin() ? '<td><button class="table-action" type="button" data-edit-vehicle="' + escapeHTML(vehicle.id) + '">Edit</button></td>' : '') +
+        '</tr>';
+    }).join("");
+  }
+  elements.vehicleCount.textContent = "Showing " + filtered.length + " of " + vehicles.length + " vehicles";
+}
+
+function renderStations() {
+  if (!stations.length) {
+    elements.stationList.innerHTML = '<div class="table-message">No charging stations registered yet.</div>';
+    return;
+  }
+  elements.stationList.innerHTML = stations.map(function (station) {
+    return '<div class="station-item"><div class="station-symbol">⌁</div>' +
+      '<div class="station-copy"><strong>' + escapeHTML(station.name) + '</strong><span>' + escapeHTML(station.location) + '</span></div>' +
+      '<span class="' + (station.is_active ? "station-active" : "station-inactive") + '">' +
+      (station.is_active ? "Active" : "Inactive") + '</span>' +
+      (isAdmin() ? '<button class="table-action station-edit-button" type="button" data-edit-station="' + escapeHTML(station.id) + '">Map</button>' : '') + '</div>';
+  }).join("");
+}
+
+function renderStats() {
+  var available = vehicles.filter(function (v) { return v.state === "AVAILABLE"; }).length;
+  var inUse = vehicles.filter(function (v) { return v.state === "IN_USE"; }).length;
+  var active = stations.filter(function (s) { return s.is_active; }).length;
+  elements.totalVehicles.textContent = vehicles.length;
+  elements.availableVehicles.textContent = available;
+  elements.inUseVehicles.textContent = inUse;
+  elements.totalStations.textContent = stations.length;
+  elements.activeStations.textContent = active;
+  elements.stationCount.textContent = stations.length;
+}
+
+async function loadDashboard() {
+  elements.refresh.disabled = true;
+  elements.refresh.textContent = "...";
+  try {
+    var data = await Promise.all([apiRequest("/vehicles"), apiRequest("/stations")]);
+    vehicles = data[0];
+    stations = data[1];
+    renderStats();
+    renderVehicles();
+    renderStations();
+    renderStationMap();
+    populateModuleVehicleOptions();
+    await loadUserModules();
+    setConnection(true);
+  } catch (error) {
+    setConnection(false);
+    elements.vehicleTable.innerHTML = '<tr><td colspan="6" class="table-message">Could not load vehicles. Start the API and refresh.</td></tr>';
+    elements.stationList.innerHTML = '<div class="table-message">Could not load stations.</div>';
+    if (elements.stationMap) document.getElementById("map-footnote").textContent = "Could not load station locations.";
+    elements.vehicleCount.textContent = "Waiting for API connection";
+    console.error("GridPulse dashboard:", error);
+  } finally {
+    elements.refresh.disabled = false;
+    elements.refresh.textContent = "↻";
+  }
+}
+
+function toLocalDateTime(value) {
+  if (!value) return "";
+  var date = new Date(value);
+  var local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
+function formatDateTime(value) {
+  if (!value) return "—";
+  return new Date(value).toLocaleString();
+}
+
+function shortId(value) {
+  return value ? value.slice(0, 8) : "—";
+}
+
+function populateModuleVehicleOptions() {
+  var available = vehicles.filter(function (vehicle) {
+    return vehicle.state === "AVAILABLE";
+  });
+  var options = available.map(function (vehicle) {
+    return '<option value="' + escapeHTML(vehicle.id) + '">' +
+      escapeHTML(vehicle.model) + ' — ' + escapeHTML(vehicle.plate_number) + '</option>';
+  }).join("");
+  var reservationSelect = document.getElementById("reservation-vehicle");
+  var maintenanceSelect = document.getElementById("maintenance-vehicle");
+  reservationSelect.innerHTML = options || '<option value="">No available vehicles</option>';
+  maintenanceSelect.innerHTML = vehicles.map(function (vehicle) {
+    return '<option value="' + escapeHTML(vehicle.id) + '">' +
+      escapeHTML(vehicle.model) + ' — ' + escapeHTML(vehicle.plate_number) + '</option>';
+  }).join("") || '<option value="">No vehicles registered</option>';
+  document.querySelector("#reservation-form button[type='submit']").disabled = !available.length;
+  document.querySelector("#maintenance-form button[type='submit']").disabled = !vehicles.length;
+}
+
+async function loadUserModules() {
+  if (!currentUser) {
+    reservations = [];
+    maintenanceRequests = [];
+    elements.reservationTable.innerHTML = '<tr><td colspan="6" class="table-message">Sign in to view reservations.</td></tr>';
+    elements.maintenanceTable.innerHTML = '<tr><td colspan="6" class="table-message">Sign in to view maintenance requests.</td></tr>';
+    return;
+  }
+
+  try {
+    if (isAdmin()) {
+      reservations = await apiRequest("/admin/reservations");
+      renderReservations();
+      maintenanceRequests = await apiRequest("/admin/maintenance");
+      renderMaintenance();
+    } else {
+      reservations = currentUser.role === "CUSTOMER" ? await apiRequest("/reservations/me") : [];
+      maintenanceRequests = await apiRequest("/maintenance/me");
+      renderReservations();
+      renderMaintenance();
+    }
+  } catch (error) {
+    console.error("GridPulse reservations/maintenance:", error);
+    elements.reservationTable.innerHTML = '<tr><td colspan="9" class="table-message">Could not load reservations.</td></tr>';
+    elements.maintenanceTable.innerHTML = '<tr><td colspan="7" class="table-message">Could not load maintenance requests.</td></tr>';
+  }
+}
+
+function renderReservations() {
+  var head = document.getElementById("reservation-head");
+  if (isAdmin()) {
+    document.getElementById("reservation-table-title").textContent = "All reservations";
+    document.getElementById("reservation-table-description").textContent = "Customer, vehicle, booking period and reservation status.";
+    head.innerHTML = '<tr><th>RESERVATION ID</th><th>CUSTOMER ID</th><th>CUSTOMER</th><th>EMAIL</th><th>VEHICLE</th><th>PLATE</th><th>STATION</th><th>START</th><th>END</th><th>STATUS</th><th>CREATED</th></tr>';
+    elements.reservationTable.innerHTML = reservations.length ? reservations.map(function (item) {
+      return '<tr><td title="' + escapeHTML(item.id) + '">' + escapeHTML(item.id) + '</td>' +
+        '<td title="' + escapeHTML(item.customer_id) + '">' + escapeHTML(item.customer_id) + '</td>' +
+        '<td>' + escapeHTML(item.customer_name) + '</td><td>' + escapeHTML(item.customer_email) + '</td>' +
+        '<td>' + escapeHTML(item.vehicle_model) + '</td><td>' + escapeHTML(item.plate_number) + '</td><td>' + escapeHTML(item.station_name) + '</td>' +
+        '<td>' + formatDateTime(item.start_at) + '</td><td>' + formatDateTime(item.end_at) + '</td>' +
+        '<td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td>' +
+        '<td>' + formatDateTime(item.created_at) + '</td></tr>';
+    }).join("") : '<tr><td colspan="11" class="table-message">No reservations have been made yet.</td></tr>';
+  } else {
+    document.getElementById("reservation-table-title").textContent = "My reservations";
+    document.getElementById("reservation-table-description").textContent = "Your booking history and current reservations.";
+    head.innerHTML = '<tr><th>RESERVATION ID</th><th>VEHICLE</th><th>PLATE</th><th>START</th><th>END</th><th>STATUS</th></tr>';
+    elements.reservationTable.innerHTML = reservations.length ? reservations.map(function (item) {
+      var vehicle = vehicles.find(function (v) { return v.id === item.vehicle_id; }) || {};
+      return '<tr><td title="' + escapeHTML(item.id) + '">' + shortId(item.id) + '</td>' +
+        '<td>' + escapeHTML(vehicle.model || item.vehicle_id) + '</td><td>' + escapeHTML(vehicle.plate_number || "—") + '</td>' +
+        '<td>' + formatDateTime(item.start_at) + '</td><td>' + formatDateTime(item.end_at) + '</td>' +
+        '<td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td></tr>';
+    }).join("") : '<tr><td colspan="6" class="table-message">You have no reservations yet.</td></tr>';
+  }
+}
+
+function renderMaintenance() {
+  var head = document.getElementById("maintenance-head");
+  if (isAdmin()) {
+    document.getElementById("maintenance-table-title").textContent = "All maintenance requests";
+    document.getElementById("maintenance-table-description").textContent = "Review issues reported by users and update their progress.";
+    head.innerHTML = '<tr><th>REQUEST ID</th><th>USER ID</th><th>REPORTED BY</th><th>VEHICLE</th><th>ISSUE</th><th>PRIORITY</th><th>STATUS</th><th>SCHEDULED</th><th>REPORTED</th><th>ACTION</th></tr>';
+    elements.maintenanceTable.innerHTML = maintenanceRequests.length ? maintenanceRequests.map(function (item) {
+      return '<tr><td title="' + escapeHTML(item.id) + '">' + escapeHTML(item.id) + '</td>' +
+        '<td title="' + escapeHTML(item.reported_by_id) + '">' + escapeHTML(item.reported_by_id) + '</td>' +
+        '<td>' + escapeHTML(item.reporter_name) + '<br><span class="muted-cell">' + escapeHTML(item.reporter_email) + '</span></td>' +
+        '<td>' + escapeHTML(item.vehicle_model) + '<br><span class="muted-cell">' + escapeHTML(item.plate_number) + '</span></td>' +
+        '<td class="issue-cell">' + escapeHTML(item.description) + '</td><td>' + formatStatus(item.priority) + '</td>' +
+        '<td><select class="table-select" data-maintenance-status="' + escapeHTML(item.id) + '">' +
+        ["OPEN","SCHEDULED","IN_PROGRESS","COMPLETED","CANCELLED"].map(function (status) {
+          return '<option value="' + status + '"' + (item.status === status ? " selected" : "") + '>' + formatStatus(status) + '</option>';
+        }).join("") + '</select></td>' +
+        '<td><input class="table-input" type="datetime-local" data-maintenance-schedule="' + escapeHTML(item.id) + '" value="' + toLocalDateTime(item.scheduled_at) + '"></td><td>' + formatDateTime(item.created_at) + '</td>' +
+        '<td><button class="table-action" type="button" data-save-maintenance="' + escapeHTML(item.id) + '">Save</button></td></tr>';
+    }).join("") : '<tr><td colspan="10" class="table-message">No maintenance requests have been submitted.</td></tr>';
+  } else {
+    document.getElementById("maintenance-table-title").textContent = "My maintenance requests";
+    document.getElementById("maintenance-table-description").textContent = "Requests you have submitted.";
+    head.innerHTML = '<tr><th>REQUEST ID</th><th>VEHICLE</th><th>ISSUE</th><th>PRIORITY</th><th>STATUS</th><th>REPORTED</th></tr>';
+    elements.maintenanceTable.innerHTML = maintenanceRequests.length ? maintenanceRequests.map(function (item) {
+      return '<tr><td title="' + escapeHTML(item.id) + '">' + shortId(item.id) + '</td>' +
+        '<td>' + escapeHTML(item.vehicle_model) + '<br><span class="muted-cell">' + escapeHTML(item.plate_number) + '</span></td>' +
+        '<td class="issue-cell">' + escapeHTML(item.description) + '</td><td>' + formatStatus(item.priority) + '</td>' +
+        '<td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td>' +
+        '<td>' + formatDateTime(item.created_at) + '</td></tr>';
+    }).join("") : '<tr><td colspan="6" class="table-message">No maintenance requests yet.</td></tr>';
+  }
+}
+
+async function createReservation(event) {
+  event.preventDefault();
+  var button = event.submitter;
+  button.disabled = true;
+  showMessage(document.getElementById("reservation-error"), "");
+  try {
+    var start = new Date(document.getElementById("reservation-start").value);
+    var end = new Date(document.getElementById("reservation-end").value);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start || start <= new Date()) {
+      throw new Error("Choose a future start time and an end time later than the start.");
+    }
+    await apiRequest("/reservations", {
+      method: "POST",
+      body: JSON.stringify({
+        vehicle_id: document.getElementById("reservation-vehicle").value,
+        start_at: start.toISOString(),
+        end_at: end.toISOString()
+      })
+    });
+    elements.reservationForm.reset();
+    await loadUserModules();
+    await loadDashboard();
+  } catch (error) {
+    showMessage(document.getElementById("reservation-error"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function createMaintenance(event) {
+  event.preventDefault();
+  var button = event.submitter;
+  button.disabled = true;
+  showMessage(document.getElementById("maintenance-error"), "");
+  try {
+    await apiRequest("/maintenance", {
+      method: "POST",
+      body: JSON.stringify({
+        vehicle_id: document.getElementById("maintenance-vehicle").value,
+        description: document.getElementById("maintenance-description").value.trim(),
+        priority: document.getElementById("maintenance-priority").value
+      })
+    });
+    elements.maintenanceForm.reset();
+    await loadUserModules();
+  } catch (error) {
+    showMessage(document.getElementById("maintenance-error"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function saveMaintenanceStatus(requestId) {
+  var select = document.querySelector('[data-maintenance-status="' + requestId + '"]');
+  var button = document.querySelector('[data-save-maintenance="' + requestId + '"]');
+  button.disabled = true;
+  try {
+    await apiRequest("/admin/maintenance/" + encodeURIComponent(requestId), {
+      method: "PATCH",
+      body: JSON.stringify({
+        status: select.value,
+        scheduled_at: document.querySelector('[data-maintenance-schedule="' + requestId + '"]').value
+          ? new Date(document.querySelector('[data-maintenance-schedule="' + requestId + '"]').value).toISOString()
+          : null
+      })
+    });
+    await loadUserModules();
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadProfile() {
+  var token = localStorage.getItem("gridpulse_token");
+  if (!token) {
+    currentUser = null;
+    renderAccount();
+    return;
+  }
+  try {
+    currentUser = await apiRequest("/auth/me");
+  } catch (error) {
+    currentUser = null;
+    localStorage.removeItem("gridpulse_token");
+  }
+  renderAccount();
+}
+
+function openDialog(dialog) {
+  dialog.showModal();
+}
+
+function openLogin() {
+  showMessage(elements.loginError, "");
+  openDialog(elements.loginDialog);
+}
+
+async function registerCustomer(event) {
+  event.preventDefault();
+  var button = event.submitter;
+  button.disabled = true;
+  showMessage(document.getElementById("register-error"), "");
+  try {
+    var payload = {
+      full_name: document.getElementById("register-name").value.trim(),
+      email: document.getElementById("register-email").value.trim(),
+      license_number: document.getElementById("register-license").value.trim(),
+      password: document.getElementById("register-password").value,
+      role: "CUSTOMER"
+    };
+    await apiRequest("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    var result = await apiRequest("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: payload.email, password: payload.password })
+    });
+    localStorage.setItem("gridpulse_token", result.access_token);
+    await loadProfile();
+    document.getElementById("register-dialog").close();
+    document.getElementById("register-form").reset();
+    await loadDashboard();
+  } catch (error) {
+    showMessage(document.getElementById("register-error"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function signIn(event) {
+  event.preventDefault();
+  var button = document.getElementById("submit-login");
+  button.disabled = true;
+  button.textContent = "Signing in...";
+  showMessage(elements.loginError, "");
+
+  try {
+    var result = await apiRequest("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        email: document.getElementById("email").value.trim(),
+        password: document.getElementById("password").value
+      })
+    });
+    localStorage.setItem("gridpulse_token", result.access_token);
+    await loadProfile();
+    if (!currentUser) throw new Error("Your profile could not be loaded. Please sign in again.");
+    elements.loginDialog.close();
+    elements.loginForm.reset();
+    await loadDashboard();
+  } catch (error) {
+    showMessage(elements.loginError, error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Sign in";
+  }
+}
+
+function openVehicleDialog() {
+  showMessage(document.getElementById("vehicle-error"), "");
+  var select = document.getElementById("vehicle-station");
+  select.innerHTML = stations.map(function (station) {
+    return '<option value="' + escapeHTML(station.id) + '">' + escapeHTML(station.name) + ' — ' + escapeHTML(station.location) + '</option>';
+  }).join("");
+  if (!stations.length) {
+    showMessage(document.getElementById("vehicle-error"), "Create a charging station before adding a vehicle.");
+  }
+  openDialog(elements.vehicleDialog);
+}
+
+async function createVehicle(event) {
+  event.preventDefault();
+  var button = event.submitter;
+  button.disabled = true;
+  showMessage(document.getElementById("vehicle-error"), "");
+  try {
+    await apiRequest("/vehicles", {
+      method: "POST",
+      body: JSON.stringify({
+        model: document.getElementById("vehicle-model").value.trim(),
+        plate_number: document.getElementById("vehicle-plate").value.trim(),
+        battery_level_percent: Number(document.getElementById("vehicle-battery").value),
+        estimated_range_km: Number(document.getElementById("vehicle-range").value),
+        station_id: document.getElementById("vehicle-station").value
+      })
+    });
+    elements.vehicleDialog.close();
+    document.getElementById("vehicle-form").reset();
+    await loadDashboard();
+  } catch (error) {
+    showMessage(document.getElementById("vehicle-error"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function setStationPickerPosition(lat, lng) {
+  document.getElementById("station-latitude").value = Number(lat).toFixed(6);
+  document.getElementById("station-longitude").value = Number(lng).toFixed(6);
+  if (stationPickerMarker) stationPickerMarker.setLatLng([lat, lng]);
+}
+
+function initializeStationPicker() {
+  if (!window.L || stationPickerMap) return;
+  stationPickerMap = L.map("station-picker").setView([36.90, 7.75], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(stationPickerMap);
+  stationPickerMap.on("click", function (event) {
+    var point = event.latlng;
+    if (!stationPickerMarker) stationPickerMarker = L.marker(point).addTo(stationPickerMap);
+    setStationPickerPosition(point.lat, point.lng);
+  });
+  document.getElementById("station-latitude").addEventListener("change", syncPickerFromInputs);
+  document.getElementById("station-longitude").addEventListener("change", syncPickerFromInputs);
+}
+
+function syncPickerFromInputs() {
+  var lat = Number(document.getElementById("station-latitude").value);
+  var lng = Number(document.getElementById("station-longitude").value);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
+  if (!stationPickerMarker) stationPickerMarker = L.marker([lat, lng]).addTo(stationPickerMap);
+  else stationPickerMarker.setLatLng([lat, lng]);
+  stationPickerMap.setView([lat, lng], Math.max(stationPickerMap.getZoom(), 13));
+}
+
+function openStationDialog(station) {
+  editingStationId = station ? station.id : null;
+  document.getElementById("station-form").reset();
+  document.getElementById("station-name").value = station ? station.name : "";
+  document.getElementById("station-location").value = station ? station.location : "";
+  document.getElementById("station-virtual").checked = station ? Boolean(station.is_virtual) : true;
+  document.getElementById("station-submit").textContent = station ? "Save station" : "Create station";
+  showMessage(document.getElementById("station-error"), "");
+  document.getElementById("station-latitude").value = station && station.latitude != null ? station.latitude : "36.900000";
+  document.getElementById("station-longitude").value = station && station.longitude != null ? station.longitude : "7.750000";
+  openDialog(elements.stationDialog);
+  initializeStationPicker();
+  setTimeout(function () {
+    stationPickerMap.invalidateSize();
+    var lat = Number(document.getElementById("station-latitude").value);
+    var lng = Number(document.getElementById("station-longitude").value);
+    if (!stationPickerMarker) stationPickerMarker = L.marker([lat, lng]).addTo(stationPickerMap);
+    else stationPickerMarker.setLatLng([lat, lng]);
+    stationPickerMap.setView([lat, lng], 13);
+  }, 100);
+}
+
+async function createStation(event) {
+  event.preventDefault();
+  var button = event.submitter;
+  button.disabled = true;
+  showMessage(document.getElementById("station-error"), "");
+  var payload = {
+    name: document.getElementById("station-name").value.trim(),
+    location: document.getElementById("station-location").value.trim(),
+    latitude: Number(document.getElementById("station-latitude").value),
+    longitude: Number(document.getElementById("station-longitude").value),
+    is_virtual: document.getElementById("station-virtual").checked
+  };
+  try {
+    await apiRequest(editingStationId ? "/stations/" + encodeURIComponent(editingStationId) : "/stations", {
+      method: editingStationId ? "PATCH" : "POST",
+      body: JSON.stringify(payload)
+    });
+    elements.stationDialog.close();
+    editingStationId = null;
+    await loadDashboard();
+  } catch (error) {
+    showMessage(document.getElementById("station-error"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function renderStationMap() {
+  if (!window.L || !elements.stationMap) return;
+  if (!stationMap) {
+    stationMap = L.map("station-map").setView([36.90, 7.75], 11);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(stationMap);
+  }
+  stationMap.eachLayer(function (layer) {
+    if (layer instanceof L.Marker || layer instanceof L.CircleMarker) stationMap.removeLayer(layer);
+  });
+  var located = stations.filter(function (station) {
+    return station.latitude != null && station.longitude != null;
+  });
+  located.forEach(function (station) {
+    var marker = L.circleMarker([station.latitude, station.longitude], {
+      radius: 9,
+      color: station.is_virtual ? "#16865c" : "#397da5",
+      fillColor: station.is_virtual ? "#26ad78" : "#5b9fc5",
+      fillOpacity: 0.9,
+      weight: 2
+    }).addTo(stationMap);
+    marker.bindPopup('<strong>' + escapeHTML(station.name) + '</strong><br>' + escapeHTML(station.location) + '<br><span>' + (station.is_virtual ? "Virtual demonstration station" : "Physical station") + '</span>' + (isAdmin() ? '<br><button class="map-popup-edit" type="button" data-map-edit="' + escapeHTML(station.id) + '">Edit station</button>' : ''));
+  });
+  if (located.length) {
+    var bounds = L.latLngBounds(located.map(function (station) { return [station.latitude, station.longitude]; }));
+    stationMap.fitBounds(bounds.pad(0.18), { maxZoom: 14 });
+  } else {
+    stationMap.setView([36.90, 7.75], 11);
+  }
+  var missing = stations.length - located.length;
+  document.getElementById("map-footnote").textContent = located.length + " of " + stations.length + " stations mapped" + (missing ? " · " + missing + " need coordinates (use the Map button in the station list)." : "");
+}
+
+function openEditVehicle(vehicleId) {
+  var vehicle = vehicles.find(function (item) { return item.id === vehicleId; });
+  if (!vehicle) return;
+  document.getElementById("edit-vehicle-id").value = vehicle.id;
+  document.getElementById("edit-vehicle-model").value = vehicle.model;
+  document.getElementById("edit-vehicle-battery").value = vehicle.battery_level_percent;
+  document.getElementById("edit-vehicle-range").value = vehicle.estimated_range_km;
+  document.getElementById("edit-vehicle-state").value = vehicle.state;
+  showMessage(document.getElementById("edit-vehicle-error"), "");
+  openDialog(elements.editVehicleDialog);
+}
+
+async function updateVehicle(event) {
+  event.preventDefault();
+  var button = event.submitter;
+  button.disabled = true;
+  showMessage(document.getElementById("edit-vehicle-error"), "");
+  var id = document.getElementById("edit-vehicle-id").value;
+  try {
+    await apiRequest("/vehicles/" + encodeURIComponent(id), {
+      method: "PATCH",
+      body: JSON.stringify({
+        model: document.getElementById("edit-vehicle-model").value.trim(),
+        battery_level_percent: Number(document.getElementById("edit-vehicle-battery").value),
+        estimated_range_km: Number(document.getElementById("edit-vehicle-range").value),
+        state: document.getElementById("edit-vehicle-state").value
+      })
+    });
+    elements.editVehicleDialog.close();
+    await loadDashboard();
+  } catch (error) {
+    showMessage(document.getElementById("edit-vehicle-error"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+var today = new Date();
+document.getElementById("today-label").textContent = new Intl.DateTimeFormat("en", {
+  weekday: "long", month: "long", day: "numeric", year: "numeric"
+}).format(today);
+document.getElementById("year").textContent = today.getFullYear();
+
+elements.refresh.addEventListener("click", loadDashboard);
+elements.search.addEventListener("input", renderVehicles);
+elements.filter.addEventListener("change", renderVehicles);
+document.getElementById("login-button-top").addEventListener("click", openLogin);
+elements.accountButton.addEventListener("click", function () {
+  if (currentUser) signOut();
+  else openLogin();
+});
+elements.logoutButton.addEventListener("click", signOut);
+document.getElementById("close-login").addEventListener("click", function () { elements.loginDialog.close(); });
+elements.loginForm.addEventListener("submit", signIn);
+document.getElementById("vehicle-form").addEventListener("submit", createVehicle);
+document.getElementById("station-form").addEventListener("submit", createStation);
+document.getElementById("edit-vehicle-form").addEventListener("submit", updateVehicle);
+elements.reservationForm.addEventListener("submit", createReservation);
+elements.maintenanceForm.addEventListener("submit", createMaintenance);
+elements.maintenanceTable.addEventListener("click", function (event) {
+  var button = event.target.closest("[data-save-maintenance]");
+  if (button && isAdmin()) saveMaintenanceStatus(button.getAttribute("data-save-maintenance"));
+});
+document.getElementById("add-vehicle-button").addEventListener("click", openVehicleDialog);
+document.getElementById("admin-add-vehicle").addEventListener("click", openVehicleDialog);
+document.getElementById("add-station-button").addEventListener("click", function () { openStationDialog(null); });
+document.getElementById("admin-add-station").addEventListener("click", function () { openStationDialog(null); });
+elements.stationList.addEventListener("click", function (event) {
+  var button = event.target.closest("[data-edit-station]");
+  if (button && isAdmin()) {
+    var station = stations.find(function (item) { return item.id === button.getAttribute("data-edit-station"); });
+    if (station) openStationDialog(station);
+  }
+});
+elements.stationMap.addEventListener("click", function (event) {
+  var button = event.target.closest("[data-map-edit]");
+  if (button && isAdmin()) {
+    var station = stations.find(function (item) { return item.id === button.getAttribute("data-map-edit"); });
+    if (station) openStationDialog(station);
+  }
+});
+elements.vehicleTable.addEventListener("click", function (event) {
+  var button = event.target.closest("[data-edit-vehicle]");
+  if (button && isAdmin()) openEditVehicle(button.getAttribute("data-edit-vehicle"));
+});
+document.querySelectorAll("[data-close]").forEach(function (button) {
+  button.addEventListener("click", function () {
+    document.getElementById(button.getAttribute("data-close")).close();
+  });
+});
+
+function signOut() {
+  localStorage.removeItem("gridpulse_token");
+  currentUser = null;
+  renderAccount();
+  renderVehicles();
+}
+
+async function initialize() {
+  await loadProfile();
+  await loadDashboard();
+}
+initialize();

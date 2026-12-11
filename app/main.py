@@ -1,17 +1,48 @@
-from fastapi import FastAPI
+from pathlib import Path
+import os
 
-from app.api.router import api_router
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from app.api.routes import router
+from app.db import create_tables
 
 app = FastAPI(
     title="GridPulse API",
     description="Backend API for intelligent electric fleet and charging management.",
-    version="0.1.0",
+    version="1.0.0",
 )
 
-app.include_router(api_router)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        origin.strip()
+        for origin in os.getenv(
+            "FRONTEND_ORIGINS",
+            "http://127.0.0.1:5500,http://localhost:5500",
+        ).split(",")
+        if origin.strip()
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.on_event("startup")
+def startup() -> None:
+    create_tables()
+
+
+app.include_router(router)
 
 
 @app.get("/health", tags=["Health"])
 def health_check() -> dict[str, str]:
-    """Return a basic service health status."""
     return {"status": "ok", "service": "gridpulse-api"}
+
+
+frontend_path = Path(__file__).resolve().parent.parent / "frontend"
+app.mount("/", StaticFiles(directory=frontend_path, html=True), name="frontend")
