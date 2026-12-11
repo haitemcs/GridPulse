@@ -45,6 +45,7 @@ The default local database is SQLite. Set `DATABASE_URL` to use PostgreSQL.
 docker compose up --build
 ```
 
+Frontend dashboard: http://127.0.0.1:8000/  
 API documentation: http://127.0.0.1:8000/docs  
 Health check: http://127.0.0.1:8000/health
 
