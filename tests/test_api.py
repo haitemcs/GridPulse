@@ -1,5 +1,9 @@
 from datetime import datetime, timedelta, timezone
 
+from app.api.deps import get_current_user
+from app.config import ADMIN_EMAIL
+from app.models import User, UserRole
+
 
 def register(client, role="CUSTOMER", email="customer@example.com"):
     payload = {
@@ -122,3 +126,68 @@ def test_customer_can_submit_maintenance_request_and_admin_routes_are_protected(
 
     assert client.get("/admin/reservations", headers=customer_headers).status_code == 403
     assert client.get("/admin/maintenance", headers=customer_headers).status_code == 403
+
+
+
+def test_admin_can_view_reservation_and_maintenance_tables(client):
+    register(client)
+    register(client, "FLEET_OPERATOR", "operator@example.com")
+    customer_token = token(client, "customer@example.com")
+    operator_token = token(client, "operator@example.com")
+    operator_headers = {"Authorization": f"Bearer {operator_token}"}
+    customer_headers = {"Authorization": f"Bearer {customer_token}"}
+
+    station = client.post(
+        "/stations",
+        json={"name": "Admin Test Depot", "location": "Annaba"},
+        headers=operator_headers,
+    )
+    vehicle = client.post("/vehicles", json={
+        "model": "Admin Test EV",
+        "plate_number": "DZ-ADMIN-TEST-001",
+        "battery_level_percent": 85,
+        "estimated_range_km": 300,
+        "station_id": station.json()["id"],
+    }, headers=operator_headers)
+    assert vehicle.status_code == 201
+
+    start = datetime.now(timezone.utc) + timedelta(days=2)
+    end = start + timedelta(hours=2)
+    reservation = client.post("/reservations", json={
+        "vehicle_id": vehicle.json()["id"],
+        "start_at": start.isoformat(),
+        "end_at": end.isoformat(),
+    }, headers=customer_headers)
+    assert reservation.status_code == 201
+
+    maintenance = client.post("/maintenance", json={
+        "vehicle_id": vehicle.json()["id"],
+        "description": "Battery inspection required.",
+        "priority": "MEDIUM",
+    }, headers=customer_headers)
+    assert maintenance.status_code == 201
+
+    admin = User(
+        id="test-admin-id",
+        full_name="GridPulse Admin",
+        email=ADMIN_EMAIL,
+        password_hash="not-used-in-this-test",
+        role=UserRole.ADMIN,
+    )
+    client.app.dependency_overrides[get_current_user] = lambda: admin
+
+    admin_reservations = client.get("/admin/reservations")
+    assert admin_reservations.status_code == 200
+    assert admin_reservations.json()[0]["customer_id"] == register_id_from_profile(client, customer_headers)
+    assert admin_reservations.json()[0]["customer_email"] == "customer@example.com"
+
+    admin_maintenance = client.get("/admin/maintenance")
+    assert admin_maintenance.status_code == 200
+    assert admin_maintenance.json()[0]["reporter_email"] == "customer@example.com"
+
+
+
+def register_id_from_profile(client, headers):
+    response = client.get("/auth/me", headers=headers)
+    assert response.status_code == 200
+    return response.json()["id"]
