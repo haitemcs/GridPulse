@@ -133,7 +133,7 @@ def list_stations(
 def create_station(
     data: StationCreate,
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
-    operator: User = Depends(require_role(UserRole.FLEET_OPERATOR))
+    operator: User = Depends(require_fleet_access)
 ):
     station = Station(name=data.name, location=data.location)
     return repositories.add_station(station)
