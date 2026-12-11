@@ -108,11 +108,10 @@ After deployment, set your hosted Neon URL as `DATABASE_URL` in your local Power
 
 ```powershell
 $env:DATABASE_URL = "PASTE_YOUR_NEON_CONNECTION_STRING"
-$env:SECRET_KEY = "USE_THE_SAME_SECRET_KEY_AS_RENDER"
 python scripts/setup_admin.py
 ```
 
-Enter the password in the hidden prompt. This creates or promotes the administrator in the hosted database. Use the exact same `SECRET_KEY` value configured on Render so login tokens remain valid. Do not share or commit either secret. Do not run the script again unless you intend to reset the administrator password.
+Enter the password in the hidden prompt. This creates or promotes the administrator in the hosted database. The setup script only writes the administrator password hash; it does not need the Render signing secret. Keep the database URL private and do not commit it. Do not run the script again unless you intend to reset the administrator password.
 
 ### Local Docker PostgreSQL
 
