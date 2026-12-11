@@ -1,0 +1,96 @@
+from datetime import datetime
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+
+from app.models import ReservationStatus, UserRole, VehicleState
+
+
+class UserRegister(BaseModel):
+    full_name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    role: UserRole = UserRole.CUSTOMER
+    license_number: str | None = None
+    employee_id: str | None = None
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    full_name: str
+    email: EmailStr
+    role: UserRole
+
+
+class StationCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    location: str = Field(min_length=2, max_length=255)
+
+
+class StationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    name: str
+    location: str
+    is_active: bool
+
+
+class VehicleCreate(BaseModel):
+    model: str = Field(min_length=2, max_length=120)
+    plate_number: str = Field(min_length=2, max_length=40)
+    battery_level_percent: float = Field(ge=0, le=100)
+    estimated_range_km: float = Field(ge=0)
+    station_id: str
+
+
+class VehicleUpdate(BaseModel):
+    model: str | None = Field(default=None, min_length=2, max_length=120)
+    battery_level_percent: float | None = Field(default=None, ge=0, le=100)
+    estimated_range_km: float | None = Field(default=None, ge=0)
+    state: VehicleState | None = None
+    station_id: str | None = None
+
+
+class VehicleResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    model: str
+    plate_number: str
+    battery_level_percent: float
+    estimated_range_km: float
+    state: VehicleState
+    station_id: str
+
+
+class ReservationCreate(BaseModel):
+    vehicle_id: str
+    start_at: datetime
+    end_at: datetime
+
+    @model_validator(mode="after")
+    def validate_period(self):
+        if self.end_at <= self.start_at:
+            raise ValueError("end_at must be later than start_at")
+        if self.start_at.tzinfo is None or self.end_at.tzinfo is None:
+            raise ValueError("start_at and end_at must include a timezone")
+        return self
+
+
+class ReservationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    customer_id: str
+    vehicle_id: str
+    start_at: datetime
+    end_at: datetime
+    status: ReservationStatus
+    created_at: datetime
