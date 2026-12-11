@@ -344,8 +344,8 @@ async function createReservation(event) {
   try {
     var start = new Date(document.getElementById("reservation-start").value);
     var end = new Date(document.getElementById("reservation-end").value);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
-      throw new Error("Choose a valid start and end time. The end must be later than the start.");
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start || start <= new Date()) {
+      throw new Error("Choose a future start time and an end time later than the start.");
     }
     await apiRequest("/reservations", {
       method: "POST",
