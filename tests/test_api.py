@@ -81,3 +81,44 @@ def test_invalid_reservation_period_is_rejected(client):
         "end_at": now.isoformat(),
     }, headers={"Authorization": f"Bearer {customer_token}"})
     assert response.status_code == 422
+
+
+
+def test_customer_can_submit_maintenance_request_and_admin_routes_are_protected(client):
+    register(client)
+    register(client, "FLEET_OPERATOR", "operator@example.com")
+    customer_token = token(client, "customer@example.com")
+    operator_token = token(client, "operator@example.com")
+    operator_headers = {"Authorization": f"Bearer {operator_token}"}
+    customer_headers = {"Authorization": f"Bearer {customer_token}"}
+
+    station = client.post(
+        "/stations",
+        json={"name": "Maintenance Depot", "location": "Annaba"},
+        headers=operator_headers,
+    )
+    assert station.status_code == 201
+    vehicle = client.post("/vehicles", json={
+        "model": "Electric Hatchback",
+        "plate_number": "DZ-MAINT-001",
+        "battery_level_percent": 70,
+        "estimated_range_km": 240,
+        "station_id": station.json()["id"],
+    }, headers=operator_headers)
+    assert vehicle.status_code == 201
+
+    created = client.post("/maintenance", json={
+        "vehicle_id": vehicle.json()["id"],
+        "description": "The front right tire is losing pressure.",
+        "priority": "HIGH",
+    }, headers=customer_headers)
+    assert created.status_code == 201, created.text
+    assert created.json()["status"] == "OPEN"
+    assert created.json()["reporter_email"] == "customer@example.com"
+
+    mine = client.get("/maintenance/me", headers=customer_headers)
+    assert mine.status_code == 200
+    assert len(mine.json()) == 1
+
+    assert client.get("/admin/reservations", headers=customer_headers).status_code == 403
+    assert client.get("/admin/maintenance", headers=customer_headers).status_code == 403
