@@ -30,6 +30,7 @@ var elements = {
 var vehicles = [];
 var stations = [];
 var currentUser = null;
+var currentUser = null;
 
 function isFleetManager() {
   return currentUser && (currentUser.role === "ADMIN" || currentUser.role === "FLEET_OPERATOR");
@@ -184,6 +185,7 @@ async function loadDashboard() {
     renderStats();
     renderVehicles();
     renderStations();
+    renderAdminSelectors();
     setConnection(true);
   } catch (error) {
     setConnection(false);
