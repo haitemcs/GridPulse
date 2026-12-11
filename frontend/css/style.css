@@ -789,3 +789,48 @@ td:first-child {
     font-size: 23px;
   }
 }
+
+
+/* Account and administrator controls */
+[hidden] { display: none !important; }
+.heading-actions { display: flex; align-items: center; gap: 9px; }
+.secondary-button {
+  border: 1px solid var(--line); border-radius: 7px; background: #fff;
+  color: var(--ink); padding: 10px 13px; font-weight: 600; font-size: 11px;
+}
+.secondary-button:hover, .admin-action:hover { border-color: #9bd4b6; background: #fbfefc; }
+.admin-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  margin: 0 0 18px; padding: 15px 17px; border: 1px solid #d9eee2;
+  border-radius: 10px; background: #f2faf5;
+}
+.admin-banner strong, .admin-banner span { display: block; }
+.admin-banner strong { font-size: 12px; }
+.admin-banner div span { margin-top: 4px; color: var(--muted); font-size: 10px; }
+.admin-pill {
+  border-radius: 20px; padding: 5px 9px; background: #dff3e7;
+  color: #107a51; font-size: 9px; font-weight: 700;
+}
+.admin-tools { margin-top: 18px; padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.admin-tools .panel-heading { padding: 0 0 14px; }
+.admin-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.admin-action {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 7px;
+  padding: 15px; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-align: left;
+}
+.admin-action strong { color: var(--ink); font-size: 11px; }
+.admin-action span { color: var(--muted); font-size: 10px; line-height: 1.5; }
+.table-action {
+  border: 1px solid #d9eee2; border-radius: 6px; background: #f2faf5;
+  color: var(--green-dark); padding: 6px 9px; font-size: 10px; font-weight: 600;
+}
+.profile-copy { min-width: 0; }
+.profile-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.login-dialog form { width: 100%; }
+.login-dialog select.form-input { background: #fff; }
+@media (max-width: 760px) {
+  .heading-actions { align-items: flex-start; flex-direction: column; }
+  .heading-actions .date-label { display: none; }
+  .admin-action-grid { grid-template-columns: 1fr; }
+  .admin-banner { padding: 12px; }
+}
