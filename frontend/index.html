@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -93,6 +94,12 @@
           <div class="stat-value" id="total-stations">—</div>
           <div class="stat-foot"><span id="active-stations">—</span> active stations</div>
         </article>
+      </section>
+
+      <section class="panel map-panel" aria-label="Charging station map">
+        <div class="panel-heading"><div><h2>Charging station map</h2><p>Explore registered real and virtual charging stations.</p></div><span class="map-legend"><span class="legend-dot virtual"></span> Virtual <span class="legend-dot real"></span> Real</span></div>
+        <div id="station-map" role="application" aria-label="Map showing charging station locations"></div>
+        <div class="map-footnote" id="map-footnote">Loading station locations…</div>
       </section>
 
       <section class="content-grid">
@@ -244,8 +251,12 @@
     <form id="station-form">
       <div class="dialog-heading"><div><p class="eyebrow">FLEET MANAGEMENT</p><h2>Add charging station</h2></div><button class="close-button" type="button" data-close="station-dialog">×</button></div>
       <label class="field-label" for="station-name">Station name</label><input class="form-input" id="station-name" required minlength="2" placeholder="e.g. Central Hub">
-      <label class="field-label" for="station-location">Location</label><input class="form-input" id="station-location" required minlength="2" placeholder="City or address">
-      <p class="form-error" id="station-error" role="alert"></p><button class="primary-button full-width" type="submit">Create station</button>
+      <label class="field-label" for="station-location">Address / area</label><input class="form-input" id="station-location" required minlength="2" placeholder="e.g. Sidi Amar, Annaba">
+      <div class="map-picker-heading"><label class="field-label" for="station-picker">Choose exact position</label><span>Click the map to place the marker</span></div>
+      <div id="station-picker" class="station-picker" aria-label="Click to select station location"></div>
+      <div class="form-two-columns"><div><label class="field-label" for="station-latitude">Latitude</label><input class="form-input" id="station-latitude" type="number" step="any" min="-90" max="90" required placeholder="36.90"></div><div><label class="field-label" for="station-longitude">Longitude</label><input class="form-input" id="station-longitude" type="number" step="any" min="-180" max="180" required placeholder="7.75"></div></div>
+      <label class="station-checkbox"><input id="station-virtual" type="checkbox" checked> Virtual demonstration station</label>
+      <p class="form-error" id="station-error" role="alert"></p><button class="primary-button full-width" id="station-submit" type="submit">Create station</button>
     </form>
   </dialog>
   <dialog class="login-dialog" id="edit-vehicle-dialog">
@@ -259,6 +270,7 @@
       <p class="form-error" id="edit-vehicle-error" role="alert"></p><button class="primary-button full-width" type="submit">Save changes</button>
     </form>
   </dialog>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="js/app.js"></script>
 </body>
 </html>
