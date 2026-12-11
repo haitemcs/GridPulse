@@ -36,6 +36,18 @@ class UserResponse(BaseModel):
 class StationCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     location: str = Field(min_length=2, max_length=255)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    is_virtual: bool = True
+
+
+class StationUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    location: str | None = Field(default=None, min_length=2, max_length=255)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    is_virtual: bool | None = None
+    is_active: bool | None = None
 
 
 class StationResponse(BaseModel):
@@ -44,6 +56,9 @@ class StationResponse(BaseModel):
     id: str
     name: str
     location: str
+    latitude: float | None
+    longitude: float | None
+    is_virtual: bool
     is_active: bool
 
 
