@@ -1,12 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import get_current_user, get_repositories, require_fleet_access, require_role
-from app.models import ReservationStatus, Station, User, UserRole
+from app.api.deps import get_current_user, get_repositories, require_admin, require_fleet_access, require_role
+from app.models import MaintenanceRequest, ReservationStatus, Station, User, UserRole
 from app.presenters import ReservationPresenter
 from app.repositories import SqlAlchemyRepositories
 from app.schemas import (
     LoginRequest,
+    MaintenanceCreate,
+    MaintenanceResponse,
+    MaintenanceUpdate,
+    ReservationAdminResponse,
     ReservationCreate,
     ReservationResponse,
     StationCreate,
@@ -182,3 +186,106 @@ def cancel_reservation(
     repositories.db.refresh(reservation)
 
     return reservation
+
+
+
+def maintenance_response(request: MaintenanceRequest) -> dict:
+    return {
+        "id": request.id,
+        "vehicle_id": request.vehicle_id,
+        "vehicle_model": request.vehicle.model,
+        "plate_number": request.vehicle.plate_number,
+        "reported_by_id": request.reported_by_id,
+        "reporter_name": request.reported_by.full_name,
+        "reporter_email": request.reported_by.email,
+        "description": request.description,
+        "priority": request.priority,
+        "status": request.status,
+        "scheduled_at": request.scheduled_at,
+        "created_at": request.created_at,
+        "updated_at": request.updated_at,
+    }
+
+
+@router.get("/admin/reservations", response_model=list[ReservationAdminResponse], tags=["Admin"])
+def admin_reservations(
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+    admin: User = Depends(require_admin),
+):
+    records = []
+    for reservation in repositories.list_all_reservations():
+        records.append({
+            "id": reservation.id,
+            "customer_id": reservation.customer_id,
+            "customer_name": reservation.customer.full_name,
+            "customer_email": reservation.customer.email,
+            "vehicle_id": reservation.vehicle_id,
+            "vehicle_model": reservation.vehicle.model,
+            "plate_number": reservation.vehicle.plate_number,
+            "station_name": reservation.vehicle.station.name,
+            "start_at": reservation.start_at,
+            "end_at": reservation.end_at,
+            "status": reservation.status,
+            "created_at": reservation.created_at,
+        })
+    return records
+
+
+@router.post("/maintenance", response_model=MaintenanceResponse, status_code=201, tags=["Maintenance"])
+def create_maintenance_request(
+    data: MaintenanceCreate,
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+    user: User = Depends(get_current_user),
+):
+    vehicle = repositories.get_vehicle(data.vehicle_id)
+    if vehicle is None:
+        raise HTTPException(status_code=404, detail="Vehicle not found")
+
+    request = MaintenanceRequest(
+        vehicle_id=vehicle.id,
+        reported_by_id=user.id,
+        description=data.description,
+        priority=data.priority,
+    )
+    created = repositories.add_maintenance_request(request)
+    return maintenance_response(created)
+
+
+@router.get("/maintenance/me", response_model=list[MaintenanceResponse], tags=["Maintenance"])
+def my_maintenance_requests(
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+    user: User = Depends(get_current_user),
+):
+    return [maintenance_response(item) for item in repositories.list_maintenance_for_user(user.id)]
+
+
+@router.get("/admin/maintenance", response_model=list[MaintenanceResponse], tags=["Admin"])
+def admin_maintenance_requests(
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+    admin: User = Depends(require_admin),
+):
+    return [maintenance_response(item) for item in repositories.list_all_maintenance()]
+
+
+@router.patch("/admin/maintenance/{request_id}", response_model=MaintenanceResponse, tags=["Admin"])
+def update_maintenance_request(
+    request_id: str,
+    data: MaintenanceUpdate,
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+    admin: User = Depends(require_admin),
+):
+    request = repositories.get_maintenance_request(request_id)
+    if request is None:
+        raise HTTPException(status_code=404, detail="Maintenance request not found")
+
+    changes = data.model_dump(exclude_unset=True)
+    if "scheduled_at" in changes and changes["scheduled_at"] is not None:
+        if changes["scheduled_at"].tzinfo is None:
+            raise HTTPException(status_code=422, detail="scheduled_at must include a timezone")
+
+    for key, value in changes.items():
+        setattr(request, key, value)
+
+    repositories.commit()
+    repositories.db.refresh(request)
+    return maintenance_response(request)
