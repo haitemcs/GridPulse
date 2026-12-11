@@ -1,6 +1,4 @@
-from datetime import datetime
-
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
 from app.models import Reservation, ReservationStatus, User, UserRole, Vehicle, VehicleState
@@ -19,6 +17,8 @@ class ReservationService:
             raise HTTPException(status_code=404, detail="Vehicle not found")
         if vehicle.state != VehicleState.AVAILABLE:
             raise HTTPException(status_code=409, detail="Vehicle is not eligible for reservation")
+        if vehicle.battery_level_percent <= 0 or vehicle.estimated_range_km <= 0:
+            raise HTTPException(status_code=409, detail="Vehicle does not meet minimum battery/range requirements")
         conflicts = self.repositories.find_overlapping(vehicle.id, data.start_at, data.end_at)
         if conflicts:
             raise HTTPException(status_code=409, detail="Vehicle already has a reservation during this period")
