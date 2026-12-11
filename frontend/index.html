@@ -157,9 +157,40 @@
           <button class="admin-action" id="admin-add-station" type="button"><strong>＋ Add a charging station</strong><span>Add a new station to the fleet network.</span></button>
         </div>
       </section>
-      <section class="module-placeholder-grid">
-        <article class="panel module-placeholder" id="reservations"><h2>Reservations</h2><p>Reservation management will be connected here when the admin reservation endpoints are implemented.</p></article>
-        <article class="panel module-placeholder" id="maintenance"><h2>Maintenance</h2><p>Maintenance management will be connected here when the maintenance module is implemented.</p></article>
+      <section class="module-section" id="reservations">
+        <div class="module-title"><div><p class="eyebrow">BOOKING MANAGEMENT</p><h2>Reservations</h2><p>Book an available vehicle and track reservation details.</p></div></div>
+        <article class="panel module-panel customer-only" id="reservation-create-panel" hidden>
+          <div class="panel-heading"><div><h2>Book a vehicle</h2><p>Select a vehicle and reservation period.</p></div></div>
+          <form id="reservation-form" class="module-form">
+            <label class="field-label" for="reservation-vehicle">Available vehicle</label><select class="form-input" id="reservation-vehicle" required></select>
+            <div class="form-two-columns">
+              <div><label class="field-label" for="reservation-start">Start date and time</label><input class="form-input" id="reservation-start" type="datetime-local" required></div>
+              <div><label class="field-label" for="reservation-end">End date and time</label><input class="form-input" id="reservation-end" type="datetime-local" required></div>
+            </div>
+            <p class="form-error" id="reservation-error" role="alert"></p><button class="primary-button" type="submit">Create reservation</button>
+          </form>
+        </article>
+        <article class="panel module-panel" id="my-reservations-panel">
+          <div class="panel-heading"><div><h2 id="reservation-table-title">My reservations</h2><p id="reservation-table-description">Your booking history and current reservations.</p></div></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>RESERVATION ID</th><th>VEHICLE</th><th>PLATE</th><th>START</th><th>END</th><th>STATUS</th></tr></thead><tbody id="reservation-table"><tr><td colspan="6" class="table-message">Sign in to view reservations.</td></tr></tbody></table></div>
+        </article>
+      </section>
+
+      <section class="module-section" id="maintenance">
+        <div class="module-title"><div><p class="eyebrow">SERVICE AND REPAIRS</p><h2>Maintenance</h2><p>Report vehicle issues and follow maintenance progress.</p></div></div>
+        <article class="panel module-panel authenticated-only" id="maintenance-create-panel" hidden>
+          <div class="panel-heading"><div><h2>Report a maintenance issue</h2><p>Submit a problem for the fleet administrator to review.</p></div></div>
+          <form id="maintenance-form" class="module-form">
+            <label class="field-label" for="maintenance-vehicle">Vehicle</label><select class="form-input" id="maintenance-vehicle" required></select>
+            <label class="field-label" for="maintenance-description">Describe the issue</label><textarea class="form-input" id="maintenance-description" rows="3" minlength="5" maxlength="1000" required placeholder="Describe the issue you noticed..."></textarea>
+            <label class="field-label" for="maintenance-priority">Priority</label><select class="form-input" id="maintenance-priority"><option value="LOW">Low</option><option value="MEDIUM" selected>Medium</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></select>
+            <p class="form-error" id="maintenance-error" role="alert"></p><button class="primary-button" type="submit">Submit maintenance request</button>
+          </form>
+        </article>
+        <article class="panel module-panel" id="my-maintenance-panel">
+          <div class="panel-heading"><div><h2 id="maintenance-table-title">My maintenance requests</h2><p id="maintenance-table-description">Requests you have submitted.</p></div></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>REQUEST ID</th><th>VEHICLE</th><th>ISSUE</th><th>PRIORITY</th><th>STATUS</th><th>REPORTED</th></tr></thead><tbody id="maintenance-table"><tr><td colspan="6" class="table-message">Sign in to view maintenance requests.</td></tr></tbody></table></div>
+        </article>
       </section>
 
       <footer class="footer">
