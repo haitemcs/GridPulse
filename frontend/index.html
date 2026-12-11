@@ -170,7 +170,7 @@
   </div>
 
   <dialog class="login-dialog" id="login-dialog">
-    <form id="login-form" method="dialog">
+    <form id="login-form" method="post">
       <div class="dialog-heading">
         <div><p class="eyebrow">GRIDPULSE ACCOUNT</p><h2>Sign in</h2></div>
         <button class="close-button" id="close-login" type="button" aria-label="Close">×</button>
@@ -180,7 +180,7 @@
       <input class="form-input" id="email" name="email" type="email" autocomplete="username" required placeholder="you@company.com">
       <label class="field-label" for="password">Password</label>
       <input class="form-input" id="password" name="password" type="password" autocomplete="current-password" required placeholder="Enter your password">
-      <p class="form-error" id="login-error" role="alert"></p>
+      <p class="form-error" id="login-error" role="alert" aria-live="polite"></p>
       <button class="primary-button full-width" id="submit-login" type="submit">Sign in</button>
     </form>
   </dialog>
