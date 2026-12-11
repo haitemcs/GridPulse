@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User, UserRole
+from app.config import ADMIN_EMAIL
 from app.repositories import SqlAlchemyRepositories
 from app.security import read_access_token
 
@@ -38,3 +39,17 @@ def require_role(role: UserRole):
         return user
 
     return check_user_role
+
+
+
+def require_fleet_access(user: User = Depends(get_current_user)):
+    is_admin = user.role == UserRole.ADMIN and user.email.lower() == ADMIN_EMAIL
+    if user.role != UserRole.FLEET_OPERATOR and not is_admin:
+        raise HTTPException(status_code=403, detail="Fleet operator or administrator access required")
+    return user
+
+
+def require_admin(user: User = Depends(get_current_user)):
+    if user.role != UserRole.ADMIN or user.email.lower() != ADMIN_EMAIL:
+        raise HTTPException(status_code=403, detail="Administrator access required")
+    return user
