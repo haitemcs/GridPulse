@@ -21,8 +21,8 @@
       <div class="sidebar-label">WORKSPACE</div>
       <nav class="navigation" aria-label="Main navigation">
         <a class="nav-link active" href="#overview"><span class="nav-icon">▦</span> Overview</a>
-        <a class="nav-link" href="#vehicles"><span class="nav-icon">▣</span> Vehicles</a>
-        <a class="nav-link" href="#stations"><span class="nav-icon">⌁</span> Stations</a>
+        <a class="nav-link" href="#vehicles"><span class="nav-icon">▣</span> Fleet</a>
+        <a class="nav-link admin-only" href="#admin-tools" hidden><span class="nav-icon">⌘</span> Admin tools</a>
         <a class="nav-link disabled" href="#" aria-disabled="true"><span class="nav-icon">▤</span> Reservations <span class="soon">Soon</span></a>
         <a class="nav-link disabled" href="#" aria-disabled="true"><span class="nav-icon">⚙</span> Maintenance <span class="soon">Soon</span></a>
       </nav>
@@ -34,12 +34,12 @@
           <p>Fleet insights and management, all in one place.</p>
         </div>
         <div class="profile">
-          <div class="avatar">FO</div>
+          <div class="avatar" id="profile-avatar">GP</div>
           <div class="profile-copy">
-            <strong>Fleet operator</strong>
+            <strong id="profile-name">Guest</strong>
             <span id="auth-status">Not signed in</span>
           </div>
-          <button class="more-button" id="login-button" type="button" aria-label="Sign in">↗</button>
+          <button class="more-button" id="account-button" type="button" aria-label="Sign in">↗</button>
         </div>
       </div>
     </aside>
@@ -50,7 +50,8 @@
         <div class="topbar-actions">
           <span class="live-indicator"><span></span> API connection</span>
           <button class="icon-button" id="refresh-button" type="button" aria-label="Refresh dashboard" title="Refresh">↻</button>
-          <button class="primary-button" id="login-button-top" type="button">Operator sign in</button>
+          <button class="secondary-button" id="logout-button" type="button" hidden>Sign out</button>
+          <button class="primary-button" id="login-button-top" type="button">Sign in</button>
         </div>
       </header>
 
@@ -60,7 +61,15 @@
           <h1>Overview</h1>
           <p class="subheading">Here’s what’s happening across your electric fleet.</p>
         </div>
-        <div class="date-label" id="today-label"></div>
+        <div class="heading-actions">
+          <span class="date-label" id="today-label"></span>
+          <button class="primary-button admin-only" id="add-vehicle-button" type="button" hidden>+ Add vehicle</button>
+          <button class="secondary-button admin-only" id="add-station-button" type="button" hidden>+ Add station</button>
+        </div>
+      </section>
+      <section class="admin-banner" id="admin-banner" hidden>
+        <div><strong>Administrator workspace</strong><span>Manage fleet assets and update vehicle information.</span></div>
+        <span class="admin-pill">ADMIN</span>
       </section>
 
       <section class="stats-grid" aria-label="Fleet statistics">
@@ -110,10 +119,10 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>VEHICLE</th><th>PLATE NUMBER</th><th>BATTERY</th><th>RANGE</th><th>STATUS</th></tr>
+                <tr><th>VEHICLE</th><th>PLATE NUMBER</th><th>BATTERY</th><th>RANGE</th><th>STATUS</th><th class="admin-only" hidden>ACTIONS</th></tr>
               </thead>
               <tbody id="vehicle-table">
-                <tr><td colspan="5" class="table-message">Loading vehicles...</td></tr>
+                <tr><td colspan="6" class="table-message">Loading vehicles...</td></tr>
               </tbody>
             </table>
           </div>
@@ -141,6 +150,13 @@
         </aside>
       </section>
 
+      <section class="admin-tools admin-only" id="admin-tools" hidden>
+        <div class="panel-heading"><div><h2>Fleet administration</h2><p>Quick actions for your fleet assets.</p></div></div>
+        <div class="admin-action-grid">
+          <button class="admin-action" id="admin-add-vehicle" type="button"><strong>＋ Add a vehicle</strong><span>Register a vehicle and assign it to a charging station.</span></button>
+          <button class="admin-action" id="admin-add-station" type="button"><strong>＋ Add a charging station</strong><span>Add a new station to the fleet network.</span></button>
+        </div>
+      </section>
       <footer class="footer">
         <span>© <span id="year"></span> GridPulse</span>
         <span>Electric fleet management, made simple.</span>
@@ -164,6 +180,36 @@
     </form>
   </dialog>
 
+  <dialog class="login-dialog" id="vehicle-dialog">
+    <form id="vehicle-form">
+      <div class="dialog-heading"><div><p class="eyebrow">FLEET MANAGEMENT</p><h2>Add vehicle</h2></div><button class="close-button" type="button" data-close="vehicle-dialog">×</button></div>
+      <label class="field-label" for="vehicle-model">Vehicle model</label><input class="form-input" id="vehicle-model" required minlength="2" placeholder="e.g. Tesla Model 3">
+      <label class="field-label" for="vehicle-plate">Plate number</label><input class="form-input" id="vehicle-plate" required minlength="2" placeholder="e.g. 12345-116-16">
+      <label class="field-label" for="vehicle-battery">Battery level (%)</label><input class="form-input" id="vehicle-battery" type="number" min="0" max="100" step="0.1" value="100" required>
+      <label class="field-label" for="vehicle-range">Estimated range (km)</label><input class="form-input" id="vehicle-range" type="number" min="0" step="0.1" required>
+      <label class="field-label" for="vehicle-station">Charging station</label><select class="form-input" id="vehicle-station" required></select>
+      <p class="form-error" id="vehicle-error" role="alert"></p><button class="primary-button full-width" type="submit">Create vehicle</button>
+    </form>
+  </dialog>
+  <dialog class="login-dialog" id="station-dialog">
+    <form id="station-form">
+      <div class="dialog-heading"><div><p class="eyebrow">FLEET MANAGEMENT</p><h2>Add charging station</h2></div><button class="close-button" type="button" data-close="station-dialog">×</button></div>
+      <label class="field-label" for="station-name">Station name</label><input class="form-input" id="station-name" required minlength="2" placeholder="e.g. Central Hub">
+      <label class="field-label" for="station-location">Location</label><input class="form-input" id="station-location" required minlength="2" placeholder="City or address">
+      <p class="form-error" id="station-error" role="alert"></p><button class="primary-button full-width" type="submit">Create station</button>
+    </form>
+  </dialog>
+  <dialog class="login-dialog" id="edit-vehicle-dialog">
+    <form id="edit-vehicle-form">
+      <div class="dialog-heading"><div><p class="eyebrow">FLEET MANAGEMENT</p><h2>Update vehicle</h2></div><button class="close-button" type="button" data-close="edit-vehicle-dialog">×</button></div>
+      <input id="edit-vehicle-id" type="hidden">
+      <label class="field-label" for="edit-vehicle-model">Vehicle model</label><input class="form-input" id="edit-vehicle-model" required minlength="2">
+      <label class="field-label" for="edit-vehicle-battery">Battery level (%)</label><input class="form-input" id="edit-vehicle-battery" type="number" min="0" max="100" step="0.1" required>
+      <label class="field-label" for="edit-vehicle-range">Estimated range (km)</label><input class="form-input" id="edit-vehicle-range" type="number" min="0" step="0.1" required>
+      <label class="field-label" for="edit-vehicle-state">Status</label><select class="form-input" id="edit-vehicle-state"><option value="AVAILABLE">Available</option><option value="IN_USE">In use</option><option value="MAINTENANCE">Maintenance</option><option value="OUT_OF_SERVICE">Out of service</option></select>
+      <p class="form-error" id="edit-vehicle-error" role="alert"></p><button class="primary-button full-width" type="submit">Save changes</button>
+    </form>
+  </dialog>
   <script src="js/app.js"></script>
 </body>
 </html>
