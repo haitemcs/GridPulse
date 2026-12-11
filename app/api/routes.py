@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import get_repositories, require_role
+from app.api.deps import get_current_user, get_repositories, require_fleet_access, require_role
 from app.models import ReservationStatus, Station, User, UserRole
 from app.presenters import ReservationPresenter
 from app.repositories import SqlAlchemyRepositories
@@ -31,6 +31,11 @@ def register(
 ):
     service = AccountService(repositories)
     return service.register(data)
+
+
+@router.get("/auth/me", response_model=UserResponse, tags=["Authentication"])
+def current_profile(user: User = Depends(get_current_user)):
+    return user
 
 
 @router.post("/auth/login", response_model=TokenResponse, tags=["Authentication"])
@@ -75,7 +80,7 @@ def get_vehicle(
 def create_vehicle(
     data: VehicleCreate,
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
-    operator: User = Depends(require_role(UserRole.FLEET_OPERATOR))
+    operator: User = Depends(require_fleet_access)
 ):
     service = FleetService(repositories)
     return service.create_vehicle(data, operator)
