@@ -61,6 +61,8 @@ class AccountService:
         self.repositories = repositories
 
     def register(self, data: UserRegister) -> User:
+        if data.role == UserRole.ADMIN:
+            raise HTTPException(status_code=403, detail="Administrator accounts are provisioned privately")
         if data.role == UserRole.FLEET_OPERATOR and not data.employee_id:
             raise HTTPException(
                 status_code=422,
