@@ -185,3 +185,11 @@ def test_admin_can_view_reservation_and_maintenance_tables(client):
     admin_maintenance = client.get("/admin/maintenance")
     assert admin_maintenance.status_code == 200
     assert admin_maintenance.json()[0]["reporter_email"] == "customer@example.com"
+
+    scheduled_at = (datetime.now(timezone.utc) + timedelta(days=3)).isoformat()
+    updated = client.patch(
+        "/admin/maintenance/" + maintenance.json()["id"],
+        json={"status": "SCHEDULED", "scheduled_at": scheduled_at},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["status"] == "SCHEDULED"
