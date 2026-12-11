@@ -24,12 +24,18 @@ var elements = {
   logoutButton: document.getElementById("logout-button"),
   vehicleDialog: document.getElementById("vehicle-dialog"),
   stationDialog: document.getElementById("station-dialog"),
-  editVehicleDialog: document.getElementById("edit-vehicle-dialog")
+  editVehicleDialog: document.getElementById("edit-vehicle-dialog"),
+  reservationForm: document.getElementById("reservation-form"),
+  reservationTable: document.getElementById("reservation-table"),
+  maintenanceForm: document.getElementById("maintenance-form"),
+  maintenanceTable: document.getElementById("maintenance-table")
 };
 
 var vehicles = [];
 var stations = [];
 var currentUser = null;
+var reservations = [];
+var maintenanceRequests = [];
 
 function isFleetManager() {
   return currentUser && (currentUser.role === "ADMIN" || currentUser.role === "FLEET_OPERATOR");
@@ -121,6 +127,10 @@ function renderAccount() {
   });
 
   document.getElementById("admin-banner").hidden = !isAdmin();
+  document.getElementById("reservation-create-panel").hidden = !currentUser || currentUser.role !== "CUSTOMER";
+  document.getElementById("maintenance-create-panel").hidden = !currentUser;
+  document.getElementById("my-reservations-panel").hidden = !currentUser;
+  document.getElementById("my-maintenance-panel").hidden = !currentUser;
   var adminLink = document.getElementById("admin-nav-link");
   if (adminLink) adminLink.hidden = !isAdmin();
 }
@@ -186,6 +196,8 @@ async function loadDashboard() {
     renderStats();
     renderVehicles();
     renderStations();
+    populateModuleVehicleOptions();
+    await loadUserModules();
     setConnection(true);
   } catch (error) {
     setConnection(false);
@@ -196,6 +208,193 @@ async function loadDashboard() {
   } finally {
     elements.refresh.disabled = false;
     elements.refresh.textContent = "↻";
+  }
+}
+
+function formatDateTime(value) {
+  if (!value) return "—";
+  return new Date(value).toLocaleString();
+}
+
+function shortId(value) {
+  return value ? value.slice(0, 8) : "—";
+}
+
+function populateModuleVehicleOptions() {
+  var available = vehicles.filter(function (vehicle) {
+    return vehicle.state === "AVAILABLE";
+  });
+  var options = available.map(function (vehicle) {
+    return '<option value="' + escapeHTML(vehicle.id) + '">' +
+      escapeHTML(vehicle.model) + ' — ' + escapeHTML(vehicle.plate_number) + '</option>';
+  }).join("");
+  var reservationSelect = document.getElementById("reservation-vehicle");
+  var maintenanceSelect = document.getElementById("maintenance-vehicle");
+  reservationSelect.innerHTML = options || '<option value="">No available vehicles</option>';
+  maintenanceSelect.innerHTML = vehicles.map(function (vehicle) {
+    return '<option value="' + escapeHTML(vehicle.id) + '">' +
+      escapeHTML(vehicle.model) + ' — ' + escapeHTML(vehicle.plate_number) + '</option>';
+  }).join("") || '<option value="">No vehicles registered</option>';
+  document.querySelector("#reservation-form button[type='submit']").disabled = !available.length;
+  document.querySelector("#maintenance-form button[type='submit']").disabled = !vehicles.length;
+}
+
+async function loadUserModules() {
+  if (!currentUser) {
+    reservations = [];
+    maintenanceRequests = [];
+    elements.reservationTable.innerHTML = '<tr><td colspan="6" class="table-message">Sign in to view reservations.</td></tr>';
+    elements.maintenanceTable.innerHTML = '<tr><td colspan="6" class="table-message">Sign in to view maintenance requests.</td></tr>';
+    return;
+  }
+
+  try {
+    if (isAdmin()) {
+      reservations = await apiRequest("/admin/reservations");
+      renderReservations();
+      maintenanceRequests = await apiRequest("/admin/maintenance");
+      renderMaintenance();
+    } else {
+      reservations = currentUser.role === "CUSTOMER" ? await apiRequest("/reservations/me") : [];
+      maintenanceRequests = await apiRequest("/maintenance/me");
+      renderReservations();
+      renderMaintenance();
+    }
+  } catch (error) {
+    console.error("GridPulse reservations/maintenance:", error);
+    elements.reservationTable.innerHTML = '<tr><td colspan="9" class="table-message">Could not load reservations.</td></tr>';
+    elements.maintenanceTable.innerHTML = '<tr><td colspan="7" class="table-message">Could not load maintenance requests.</td></tr>';
+  }
+}
+
+function renderReservations() {
+  var head = document.getElementById("reservation-head");
+  if (isAdmin()) {
+    document.getElementById("reservation-table-title").textContent = "All reservations";
+    document.getElementById("reservation-table-description").textContent = "Customer, vehicle, booking period and reservation status.";
+    head.innerHTML = '<tr><th>RESERVATION ID</th><th>CUSTOMER ID</th><th>CUSTOMER</th><th>EMAIL</th><th>VEHICLE</th><th>PLATE</th><th>START</th><th>END</th><th>STATUS</th><th>CREATED</th></tr>';
+    elements.reservationTable.innerHTML = reservations.length ? reservations.map(function (item) {
+      return '<tr><td title="' + escapeHTML(item.id) + '">' + shortId(item.id) + '</td>' +
+        '<td title="' + escapeHTML(item.customer_id) + '">' + shortId(item.customer_id) + '</td>' +
+        '<td>' + escapeHTML(item.customer_name) + '</td><td>' + escapeHTML(item.customer_email) + '</td>' +
+        '<td>' + escapeHTML(item.vehicle_model) + '</td><td>' + escapeHTML(item.plate_number) + '</td>' +
+        '<td>' + formatDateTime(item.start_at) + '</td><td>' + formatDateTime(item.end_at) + '</td>' +
+        '<td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td>' +
+        '<td>' + formatDateTime(item.created_at) + '</td></tr>';
+    }).join("") : '<tr><td colspan="10" class="table-message">No reservations have been made yet.</td></tr>';
+  } else {
+    document.getElementById("reservation-table-title").textContent = "My reservations";
+    document.getElementById("reservation-table-description").textContent = "Your booking history and current reservations.";
+    head.innerHTML = '<tr><th>RESERVATION ID</th><th>VEHICLE</th><th>PLATE</th><th>START</th><th>END</th><th>STATUS</th></tr>';
+    elements.reservationTable.innerHTML = reservations.length ? reservations.map(function (item) {
+      var vehicle = vehicles.find(function (v) { return v.id === item.vehicle_id; }) || {};
+      return '<tr><td title="' + escapeHTML(item.id) + '">' + shortId(item.id) + '</td>' +
+        '<td>' + escapeHTML(vehicle.model || item.vehicle_id) + '</td><td>' + escapeHTML(vehicle.plate_number || "—") + '</td>' +
+        '<td>' + formatDateTime(item.start_at) + '</td><td>' + formatDateTime(item.end_at) + '</td>' +
+        '<td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td></tr>';
+    }).join("") : '<tr><td colspan="6" class="table-message">You have no reservations yet.</td></tr>';
+  }
+}
+
+function renderMaintenance() {
+  var head = document.getElementById("maintenance-head");
+  if (isAdmin()) {
+    document.getElementById("maintenance-table-title").textContent = "All maintenance requests";
+    document.getElementById("maintenance-table-description").textContent = "Review issues reported by users and update their progress.";
+    head.innerHTML = '<tr><th>REQUEST ID</th><th>USER ID</th><th>REPORTED BY</th><th>VEHICLE</th><th>ISSUE</th><th>PRIORITY</th><th>STATUS</th><th>SCHEDULED</th><th>REPORTED</th><th>ACTION</th></tr>';
+    elements.maintenanceTable.innerHTML = maintenanceRequests.length ? maintenanceRequests.map(function (item) {
+      return '<tr><td title="' + escapeHTML(item.id) + '">' + shortId(item.id) + '</td>' +
+        '<td title="' + escapeHTML(item.reported_by_id) + '">' + shortId(item.reported_by_id) + '</td>' +
+        '<td>' + escapeHTML(item.reporter_name) + '<br><span class="muted-cell">' + escapeHTML(item.reporter_email) + '</span></td>' +
+        '<td>' + escapeHTML(item.vehicle_model) + '<br><span class="muted-cell">' + escapeHTML(item.plate_number) + '</span></td>' +
+        '<td class="issue-cell">' + escapeHTML(item.description) + '</td><td>' + formatStatus(item.priority) + '</td>' +
+        '<td><select class="table-select" data-maintenance-status="' + escapeHTML(item.id) + '">' +
+        ["OPEN","SCHEDULED","IN_PROGRESS","COMPLETED","CANCELLED"].map(function (status) {
+          return '<option value="' + status + '"' + (item.status === status ? " selected" : "") + '>' + formatStatus(status) + '</option>';
+        }).join("") + '</select></td>' +
+        '<td>' + formatDateTime(item.scheduled_at) + '</td><td>' + formatDateTime(item.created_at) + '</td>' +
+        '<td><button class="table-action" type="button" data-save-maintenance="' + escapeHTML(item.id) + '">Save</button></td></tr>';
+    }).join("") : '<tr><td colspan="10" class="table-message">No maintenance requests have been submitted.</td></tr>';
+  } else {
+    document.getElementById("maintenance-table-title").textContent = "My maintenance requests";
+    document.getElementById("maintenance-table-description").textContent = "Requests you have submitted.";
+    head.innerHTML = '<tr><th>REQUEST ID</th><th>VEHICLE</th><th>ISSUE</th><th>PRIORITY</th><th>STATUS</th><th>REPORTED</th></tr>';
+    elements.maintenanceTable.innerHTML = maintenanceRequests.length ? maintenanceRequests.map(function (item) {
+      return '<tr><td title="' + escapeHTML(item.id) + '">' + shortId(item.id) + '</td>' +
+        '<td>' + escapeHTML(item.vehicle_model) + '<br><span class="muted-cell">' + escapeHTML(item.plate_number) + '</span></td>' +
+        '<td class="issue-cell">' + escapeHTML(item.description) + '</td><td>' + formatStatus(item.priority) + '</td>' +
+        '<td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td>' +
+        '<td>' + formatDateTime(item.created_at) + '</td></tr>';
+    }).join("") : '<tr><td colspan="6" class="table-message">No maintenance requests yet.</td></tr>';
+  }
+}
+
+async function createReservation(event) {
+  event.preventDefault();
+  var button = event.submitter;
+  button.disabled = true;
+  showMessage(document.getElementById("reservation-error"), "");
+  try {
+    var start = new Date(document.getElementById("reservation-start").value);
+    var end = new Date(document.getElementById("reservation-end").value);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+      throw new Error("Choose a valid start and end time. The end must be later than the start.");
+    }
+    await apiRequest("/reservations", {
+      method: "POST",
+      body: JSON.stringify({
+        vehicle_id: document.getElementById("reservation-vehicle").value,
+        start_at: start.toISOString(),
+        end_at: end.toISOString()
+      })
+    });
+    elements.reservationForm.reset();
+    await loadUserModules();
+    await loadDashboard();
+  } catch (error) {
+    showMessage(document.getElementById("reservation-error"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function createMaintenance(event) {
+  event.preventDefault();
+  var button = event.submitter;
+  button.disabled = true;
+  showMessage(document.getElementById("maintenance-error"), "");
+  try {
+    await apiRequest("/maintenance", {
+      method: "POST",
+      body: JSON.stringify({
+        vehicle_id: document.getElementById("maintenance-vehicle").value,
+        description: document.getElementById("maintenance-description").value.trim(),
+        priority: document.getElementById("maintenance-priority").value
+      })
+    });
+    elements.maintenanceForm.reset();
+    await loadUserModules();
+  } catch (error) {
+    showMessage(document.getElementById("maintenance-error"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function saveMaintenanceStatus(requestId) {
+  var select = document.querySelector('[data-maintenance-status="' + requestId + '"]');
+  var button = document.querySelector('[data-save-maintenance="' + requestId + '"]');
+  button.disabled = true;
+  try {
+    await apiRequest("/admin/maintenance/" + encodeURIComponent(requestId), {
+      method: "PATCH",
+      body: JSON.stringify({ status: select.value })
+    });
+    await loadUserModules();
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -371,6 +570,12 @@ elements.loginForm.addEventListener("submit", signIn);
 document.getElementById("vehicle-form").addEventListener("submit", createVehicle);
 document.getElementById("station-form").addEventListener("submit", createStation);
 document.getElementById("edit-vehicle-form").addEventListener("submit", updateVehicle);
+elements.reservationForm.addEventListener("submit", createReservation);
+elements.maintenanceForm.addEventListener("submit", createMaintenance);
+elements.maintenanceTable.addEventListener("click", function (event) {
+  var button = event.target.closest("[data-save-maintenance]");
+  if (button && isAdmin()) saveMaintenanceStatus(button.getAttribute("data-save-maintenance"));
+});
 document.getElementById("add-vehicle-button").addEventListener("click", openVehicleDialog);
 document.getElementById("admin-add-vehicle").addEventListener("click", openVehicleDialog);
 document.getElementById("add-station-button").addEventListener("click", function () { openDialog(elements.stationDialog); });
