@@ -130,7 +130,7 @@ def create_station(
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
     operator: User = Depends(require_role(UserRole.FLEET_OPERATOR))
 ):
-    station = Station(**data.model_dump())
+    station = Station(name=data.name, location=data.location)
     return repositories.add_station(station)
 
 
