@@ -1,6 +1,6 @@
-const API_BASE_URL = window.location.origin;
+var API_BASE_URL = window.location.origin;
 
-const elements = {
+var elements = {
   totalVehicles: document.getElementById("total-vehicles"),
   availableVehicles: document.getElementById("available-vehicles"),
   inUseVehicles: document.getElementById("in-use-vehicles"),
@@ -20,132 +20,255 @@ const elements = {
   liveIndicator: document.querySelector(".live-indicator")
 };
 
-let vehicles = [];
-let stations = [];
+var vehicles = [];
+var stations = [];
 
 function setConnection(isConnected) {
   elements.liveIndicator.classList.toggle("connected", isConnected);
   elements.liveIndicator.classList.toggle("error", !isConnected);
-  elements.liveIndicator.lastChild.textContent = isConnected ? " API connected" : " API unavailable";
+
+  if (isConnected) {
+    elements.liveIndicator.lastChild.textContent = " API connected";
+  } else {
+    elements.liveIndicator.lastChild.textContent = " API unavailable";
+  }
 }
 
-async function apiRequest(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-      ...(localStorage.getItem("gridpulse_token")
-        ? { Authorization: `Bearer ${localStorage.getItem("gridpulse_token")}` }
-        : {})
+async function apiRequest(path, options) {
+  if (!options) {
+    options = {};
+  }
+
+  var headers = {
+    "Content-Type": "application/json"
+  };
+
+  if (options.headers) {
+    for (var name in options.headers) {
+      headers[name] = options.headers[name];
     }
+  }
+
+  var token = localStorage.getItem("gridpulse_token");
+  if (token) {
+    headers.Authorization = "Bearer " + token;
+  }
+
+  var response = await fetch(API_BASE_URL + path, {
+    method: options.method || "GET",
+    headers: headers,
+    body: options.body
   });
 
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(body.detail || `Request failed (${response.status})`);
+    var message = "Request failed (" + response.status + ")";
+
+    try {
+      var errorData = await response.json();
+      if (errorData.detail) {
+        message = errorData.detail;
+      }
+    } catch (error) {
+      // Keep the default error message.
+    }
+
+    throw new Error(message);
   }
 
-  return response.status === 204 ? null : response.json();
+  if (response.status === 204) {
+    return null;
+  }
+
+  return await response.json();
 }
 
 function formatStatus(status) {
-  return String(status || "UNKNOWN").replaceAll("_", " ").toLowerCase()
-    .replace(/\b\w/g, character => character.toUpperCase());
+  var words = String(status || "UNKNOWN").replace(/_/g, " ").toLowerCase();
+  var result = "";
+  var makeUppercase = true;
+
+  for (var i = 0; i < words.length; i++) {
+    var character = words[i];
+
+    if (makeUppercase) {
+      result += character.toUpperCase();
+    } else {
+      result += character;
+    }
+
+    makeUppercase = character === " ";
+  }
+
+  return result;
 }
 
 function statusClass(status) {
-  return String(status || "").toLowerCase().replaceAll("_", "-");
-}
-
-function renderVehicles() {
-  const search = elements.search.value.trim().toLowerCase();
-  const filter = elements.filter.value;
-
-  const filtered = vehicles.filter(vehicle => {
-    const matchesSearch = [vehicle.model, vehicle.plate_number, vehicle.state]
-      .some(value => String(value || "").toLowerCase().includes(search));
-    const matchesStatus = filter === "ALL" || vehicle.state === filter;
-    return matchesSearch && matchesStatus;
-  });
-
-  if (!filtered.length) {
-    elements.vehicleTable.innerHTML = '<tr><td colspan="5" class="table-message">No vehicles match your search.</td></tr>';
-  } else {
-    elements.vehicleTable.innerHTML = filtered.map(vehicle => {
-      const battery = Math.max(0, Math.min(100, Number(vehicle.battery_level_percent) || 0));
-      const lowBattery = battery < 25 ? "low" : "";
-      return `
-        <tr>
-          <td><div class="vehicle-name"><span class="vehicle-symbol">▣</span><span>${escapeHTML(vehicle.model)}</span></div></td>
-          <td>${escapeHTML(vehicle.plate_number)}</td>
-          <td><div class="battery-cell"><div class="battery-label"><span>${battery}%</span></div><div class="battery-track"><div class="battery-fill ${lowBattery}" style="width:${battery}%"></div></div></div></td>
-          <td>${Number(vehicle.estimated_range_km || 0).toLocaleString()} km</td>
-          <td><span class="status ${statusClass(vehicle.state)}">${formatStatus(vehicle.state)}</span></td>
-        </tr>`;
-    }).join("");
-  }
-
-  elements.vehicleCount.textContent = `Showing ${filtered.length} of ${vehicles.length} vehicles`;
-}
-
-function renderStations() {
-  if (!stations.length) {
-    elements.stationList.innerHTML = '<div class="table-message">No charging stations registered yet.</div>';
-    return;
-  }
-
-  elements.stationList.innerHTML = stations.map(station => `
-    <div class="station-item">
-      <div class="station-symbol">⌁</div>
-      <div class="station-copy">
-        <strong>${escapeHTML(station.name)}</strong>
-        <span>${escapeHTML(station.location)}</span>
-      </div>
-      <span class="${station.is_active ? "station-active" : "station-inactive"}">${station.is_active ? "Active" : "Inactive"}</span>
-    </div>`).join("");
+  return String(status || "").toLowerCase().replace(/_/g, "-");
 }
 
 function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, character => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  })[character]);
+  var text = String(value || "");
+
+  text = text.replace(/&/g, "&amp;");
+  text = text.replace(/</g, "&lt;");
+  text = text.replace(/>/g, "&gt;");
+  text = text.replace(/"/g, "&quot;");
+  text = text.replace(/'/g, "&#39;");
+
+  return text;
+}
+
+function renderVehicles() {
+  var search = elements.search.value.trim().toLowerCase();
+  var filter = elements.filter.value;
+  var filteredVehicles = [];
+
+  for (var i = 0; i < vehicles.length; i++) {
+    var vehicle = vehicles[i];
+
+    var model = String(vehicle.model || "").toLowerCase();
+    var plate = String(vehicle.plate_number || "").toLowerCase();
+    var state = String(vehicle.state || "").toLowerCase();
+
+    var matchesSearch =
+      model.includes(search) ||
+      plate.includes(search) ||
+      state.includes(search);
+
+    var matchesStatus = filter === "ALL" || vehicle.state === filter;
+
+    if (matchesSearch && matchesStatus) {
+      filteredVehicles.push(vehicle);
+    }
+  }
+
+  if (filteredVehicles.length === 0) {
+    elements.vehicleTable.innerHTML =
+      '<tr><td colspan="5" class="table-message">No vehicles match your search.</td></tr>';
+  } else {
+    var rows = "";
+
+    for (var j = 0; j < filteredVehicles.length; j++) {
+      var item = filteredVehicles[j];
+      var battery = Number(item.battery_level_percent) || 0;
+
+      if (battery < 0) battery = 0;
+      if (battery > 100) battery = 100;
+
+      var lowBattery = "";
+      if (battery < 25) {
+        lowBattery = "low";
+      }
+
+      rows += '<tr>';
+      rows += '<td><div class="vehicle-name"><span class="vehicle-symbol">▣</span><span>';
+      rows += escapeHTML(item.model);
+      rows += '</span></div></td>';
+      rows += '<td>' + escapeHTML(item.plate_number) + '</td>';
+      rows += '<td><div class="battery-cell"><div class="battery-label"><span>';
+      rows += battery + '%';
+      rows += '</span></div><div class="battery-track"><div class="battery-fill ';
+      rows += lowBattery + '" style="width:' + battery + '%"></div></div></div></td>';
+      rows += '<td>' + (Number(item.estimated_range_km) || 0).toLocaleString() + ' km</td>';
+      rows += '<td><span class="status ' + statusClass(item.state) + '">';
+      rows += formatStatus(item.state) + '</span></td>';
+      rows += '</tr>';
+    }
+
+    elements.vehicleTable.innerHTML = rows;
+  }
+
+  elements.vehicleCount.textContent =
+    "Showing " + filteredVehicles.length + " of " + vehicles.length + " vehicles";
+}
+
+function renderStations() {
+  if (stations.length === 0) {
+    elements.stationList.innerHTML =
+      '<div class="table-message">No charging stations registered yet.</div>';
+    return;
+  }
+
+  var stationHTML = "";
+
+  for (var i = 0; i < stations.length; i++) {
+    var station = stations[i];
+    var statusText = "Inactive";
+    var statusName = "station-inactive";
+
+    if (station.is_active) {
+      statusText = "Active";
+      statusName = "station-active";
+    }
+
+    stationHTML += '<div class="station-item">';
+    stationHTML += '<div class="station-symbol">⌁</div>';
+    stationHTML += '<div class="station-copy"><strong>';
+    stationHTML += escapeHTML(station.name);
+    stationHTML += '</strong><span>' + escapeHTML(station.location) + '</span></div>';
+    stationHTML += '<span class="' + statusName + '">' + statusText + '</span>';
+    stationHTML += '</div>';
+  }
+
+  elements.stationList.innerHTML = stationHTML;
 }
 
 function renderStats() {
+  var available = 0;
+  var inUse = 0;
+  var activeStations = 0;
+
+  for (var i = 0; i < vehicles.length; i++) {
+    if (vehicles[i].state === "AVAILABLE") {
+      available++;
+    }
+
+    if (vehicles[i].state === "IN_USE") {
+      inUse++;
+    }
+  }
+
+  for (var j = 0; j < stations.length; j++) {
+    if (stations[j].is_active) {
+      activeStations++;
+    }
+  }
+
   elements.totalVehicles.textContent = vehicles.length;
-  elements.availableVehicles.textContent = vehicles.filter(v => v.state === "AVAILABLE").length;
-  elements.inUseVehicles.textContent = vehicles.filter(v => v.state === "IN_USE").length;
+  elements.availableVehicles.textContent = available;
+  elements.inUseVehicles.textContent = inUse;
   elements.totalStations.textContent = stations.length;
-  elements.activeStations.textContent = stations.filter(s => s.is_active).length;
+  elements.activeStations.textContent = activeStations;
   elements.stationCount.textContent = stations.length;
 }
 
 async function loadDashboard() {
   elements.refresh.disabled = true;
-  elements.refresh.textContent = "…";
+  elements.refresh.textContent = "...";
 
   try {
-    const [vehicleData, stationData] = await Promise.all([
-      apiRequest("/vehicles"),
-      apiRequest("/stations")
-    ]);
-    vehicles = vehicleData;
-    stations = stationData;
+    vehicles = await apiRequest("/vehicles");
+    stations = await apiRequest("/stations");
+
     renderStats();
     renderVehicles();
     renderStations();
     setConnection(true);
   } catch (error) {
     setConnection(false);
-    elements.vehicleTable.innerHTML = '<tr><td colspan="5" class="table-message">Could not load vehicles. Start the GridPulse API and refresh.</td></tr>';
-    elements.stationList.innerHTML = '<div class="table-message">Could not load stations.</div>';
+
+    elements.vehicleTable.innerHTML =
+      '<tr><td colspan="5" class="table-message">Could not load vehicles. Start the GridPulse API and refresh.</td></tr>';
+
+    elements.stationList.innerHTML =
+      '<div class="table-message">Could not load stations.</div>';
+
     elements.vehicleCount.textContent = "Waiting for API connection";
     console.error("GridPulse dashboard:", error);
-  } finally {
-    elements.refresh.disabled = false;
-    elements.refresh.textContent = "↻";
   }
+
+  elements.refresh.disabled = false;
+  elements.refresh.textContent = "↻";
 }
 
 function openLogin() {
@@ -155,34 +278,45 @@ function openLogin() {
 
 async function signIn(event) {
   event.preventDefault();
-  const submitButton = document.getElementById("submit-login");
-  const email = document.getElementById("email").value;
-  const password = document.getElementById("password").value;
+
+  var submitButton = document.getElementById("submit-login");
+  var email = document.getElementById("email").value;
+  var password = document.getElementById("password").value;
 
   submitButton.disabled = true;
   submitButton.textContent = "Signing in...";
   elements.loginError.textContent = "";
 
   try {
-    const result = await apiRequest("/auth/login", {
+    var result = await apiRequest("/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({
+        email: email,
+        password: password
+      })
     });
+
     localStorage.setItem("gridpulse_token", result.access_token);
     elements.authStatus.textContent = "Signed in";
     elements.loginDialog.close();
   } catch (error) {
     elements.loginError.textContent = error.message;
-  } finally {
-    submitButton.disabled = false;
-    submitButton.textContent = "Sign in";
   }
+
+  submitButton.disabled = false;
+  submitButton.textContent = "Sign in";
 }
 
-document.getElementById("today-label").textContent = new Intl.DateTimeFormat("en", {
-  weekday: "long", month: "long", day: "numeric", year: "numeric"
-}).format(new Date());
-document.getElementById("year").textContent = new Date().getFullYear();
+var today = new Date();
+document.getElementById("today-label").textContent =
+  new Intl.DateTimeFormat("en", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric"
+  }).format(today);
+
+document.getElementById("year").textContent = today.getFullYear();
 
 if (localStorage.getItem("gridpulse_token")) {
   elements.authStatus.textContent = "Signed in";
@@ -191,9 +325,14 @@ if (localStorage.getItem("gridpulse_token")) {
 elements.refresh.addEventListener("click", loadDashboard);
 elements.search.addEventListener("input", renderVehicles);
 elements.filter.addEventListener("change", renderVehicles);
+
 document.getElementById("login-button").addEventListener("click", openLogin);
 document.getElementById("login-button-top").addEventListener("click", openLogin);
-document.getElementById("close-login").addEventListener("click", () => elements.loginDialog.close());
+
+document.getElementById("close-login").addEventListener("click", function () {
+  elements.loginDialog.close();
+});
+
 elements.loginForm.addEventListener("submit", signIn);
 
 loadDashboard();
