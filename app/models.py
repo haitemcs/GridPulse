@@ -18,6 +18,7 @@ from app.db import Base
 class UserRole(str, Enum):
     CUSTOMER = "CUSTOMER"
     FLEET_OPERATOR = "FLEET_OPERATOR"
+    ADMIN = "ADMIN"
 
 
 class VehicleState(str, Enum):
