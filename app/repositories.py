@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     Reservation,
     ReservationStatus,
+    MaintenanceRequest,
     Station,
     User,
     Vehicle,
@@ -136,3 +137,32 @@ class SqlAlchemyRepositories:
 
     def rollback(self) -> None:
         self.db.rollback()
+
+
+    def list_all_reservations(self) -> list[Reservation]:
+        query = (
+            select(Reservation)
+            .order_by(Reservation.created_at.desc())
+        )
+        return list(self.db.scalars(query))
+
+    def add_maintenance_request(self, request: MaintenanceRequest) -> MaintenanceRequest:
+        self.db.add(request)
+        self.db.commit()
+        self.db.refresh(request)
+        return request
+
+    def list_maintenance_for_user(self, user_id: str) -> list[MaintenanceRequest]:
+        query = (
+            select(MaintenanceRequest)
+            .where(MaintenanceRequest.reported_by_id == user_id)
+            .order_by(MaintenanceRequest.created_at.desc())
+        )
+        return list(self.db.scalars(query))
+
+    def list_all_maintenance(self) -> list[MaintenanceRequest]:
+        query = select(MaintenanceRequest).order_by(MaintenanceRequest.created_at.desc())
+        return list(self.db.scalars(query))
+
+    def get_maintenance_request(self, request_id: str) -> MaintenanceRequest | None:
+        return self.db.get(MaintenanceRequest, request_id)
