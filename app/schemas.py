@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
@@ -87,6 +87,9 @@ class ReservationCreate(BaseModel):
 
         if self.start_at.tzinfo is None or self.end_at.tzinfo is None:
             raise ValueError("start_at and end_at must include a timezone")
+
+        if self.start_at <= datetime.now(timezone.utc):
+            raise ValueError("start_at must be in the future")
 
         return self
 
