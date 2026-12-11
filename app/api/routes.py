@@ -91,7 +91,7 @@ def update_vehicle(
     vehicle_id: str,
     data: VehicleUpdate,
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
-    operator: User = Depends(require_role(UserRole.FLEET_OPERATOR))
+    operator: User = Depends(require_fleet_access)
 ):
     vehicle = repositories.get_vehicle(vehicle_id)
 
