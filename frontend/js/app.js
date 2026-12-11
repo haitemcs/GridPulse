@@ -724,8 +724,22 @@ elements.maintenanceTable.addEventListener("click", function (event) {
 });
 document.getElementById("add-vehicle-button").addEventListener("click", openVehicleDialog);
 document.getElementById("admin-add-vehicle").addEventListener("click", openVehicleDialog);
-document.getElementById("add-station-button").addEventListener("click", function () { openDialog(elements.stationDialog); });
-document.getElementById("admin-add-station").addEventListener("click", function () { openDialog(elements.stationDialog); });
+document.getElementById("add-station-button").addEventListener("click", function () { openStationDialog(null); });
+document.getElementById("admin-add-station").addEventListener("click", function () { openStationDialog(null); });
+elements.stationList.addEventListener("click", function (event) {
+  var button = event.target.closest("[data-edit-station]");
+  if (button && isAdmin()) {
+    var station = stations.find(function (item) { return item.id === button.getAttribute("data-edit-station"); });
+    if (station) openStationDialog(station);
+  }
+});
+elements.stationMap.addEventListener("click", function (event) {
+  var button = event.target.closest("[data-map-edit]");
+  if (button && isAdmin()) {
+    var station = stations.find(function (item) { return item.id === button.getAttribute("data-map-edit"); });
+    if (station) openStationDialog(station);
+  }
+});
 elements.vehicleTable.addEventListener("click", function (event) {
   var button = event.target.closest("[data-edit-vehicle]");
   if (button && isAdmin()) openEditVehicle(button.getAttribute("data-edit-vehicle"));
