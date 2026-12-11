@@ -211,6 +211,13 @@ async function loadDashboard() {
   }
 }
 
+function toLocalDateTime(value) {
+  if (!value) return "";
+  var date = new Date(value);
+  var local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
 function formatDateTime(value) {
   if (!value) return "—";
   return new Date(value).toLocaleString();
@@ -312,7 +319,7 @@ function renderMaintenance() {
         ["OPEN","SCHEDULED","IN_PROGRESS","COMPLETED","CANCELLED"].map(function (status) {
           return '<option value="' + status + '"' + (item.status === status ? " selected" : "") + '>' + formatStatus(status) + '</option>';
         }).join("") + '</select></td>' +
-        '<td>' + formatDateTime(item.scheduled_at) + '</td><td>' + formatDateTime(item.created_at) + '</td>' +
+        '<td><input class="table-input" type="datetime-local" data-maintenance-schedule="' + escapeHTML(item.id) + '" value="' + toLocalDateTime(item.scheduled_at) + '"></td><td>' + formatDateTime(item.created_at) + '</td>' +
         '<td><button class="table-action" type="button" data-save-maintenance="' + escapeHTML(item.id) + '">Save</button></td></tr>';
     }).join("") : '<tr><td colspan="10" class="table-message">No maintenance requests have been submitted.</td></tr>';
   } else {
@@ -388,7 +395,12 @@ async function saveMaintenanceStatus(requestId) {
   try {
     await apiRequest("/admin/maintenance/" + encodeURIComponent(requestId), {
       method: "PATCH",
-      body: JSON.stringify({ status: select.value })
+      body: JSON.stringify({
+        status: select.value,
+        scheduled_at: document.querySelector('[data-maintenance-schedule="' + requestId + '"]').value
+          ? new Date(document.querySelector('[data-maintenance-schedule="' + requestId + '"]').value).toISOString()
+          : null
+      })
     });
     await loadUserModules();
   } catch (error) {
@@ -421,6 +433,39 @@ function openDialog(dialog) {
 function openLogin() {
   showMessage(elements.loginError, "");
   openDialog(elements.loginDialog);
+}
+
+async function registerCustomer(event) {
+  event.preventDefault();
+  var button = event.submitter;
+  button.disabled = true;
+  showMessage(document.getElementById("register-error"), "");
+  try {
+    var payload = {
+      full_name: document.getElementById("register-name").value.trim(),
+      email: document.getElementById("register-email").value.trim(),
+      license_number: document.getElementById("register-license").value.trim(),
+      password: document.getElementById("register-password").value,
+      role: "CUSTOMER"
+    };
+    await apiRequest("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    var result = await apiRequest("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: payload.email, password: payload.password })
+    });
+    localStorage.setItem("gridpulse_token", result.access_token);
+    await loadProfile();
+    document.getElementById("register-dialog").close();
+    document.getElementById("register-form").reset();
+    await loadDashboard();
+  } catch (error) {
+    showMessage(document.getElementById("register-error"), error.message);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function signIn(event) {
