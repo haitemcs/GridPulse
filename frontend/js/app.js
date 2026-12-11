@@ -279,12 +279,12 @@ function renderReservations() {
   if (isAdmin()) {
     document.getElementById("reservation-table-title").textContent = "All reservations";
     document.getElementById("reservation-table-description").textContent = "Customer, vehicle, booking period and reservation status.";
-    head.innerHTML = '<tr><th>RESERVATION ID</th><th>CUSTOMER ID</th><th>CUSTOMER</th><th>EMAIL</th><th>VEHICLE</th><th>PLATE</th><th>START</th><th>END</th><th>STATUS</th><th>CREATED</th></tr>';
+    head.innerHTML = '<tr><th>RESERVATION ID</th><th>CUSTOMER ID</th><th>CUSTOMER</th><th>EMAIL</th><th>VEHICLE</th><th>PLATE</th><th>STATION</th><th>START</th><th>END</th><th>STATUS</th><th>CREATED</th></tr>';
     elements.reservationTable.innerHTML = reservations.length ? reservations.map(function (item) {
       return '<tr><td title="' + escapeHTML(item.id) + '">' + shortId(item.id) + '</td>' +
         '<td title="' + escapeHTML(item.customer_id) + '">' + shortId(item.customer_id) + '</td>' +
         '<td>' + escapeHTML(item.customer_name) + '</td><td>' + escapeHTML(item.customer_email) + '</td>' +
-        '<td>' + escapeHTML(item.vehicle_model) + '</td><td>' + escapeHTML(item.plate_number) + '</td>' +
+        '<td>' + escapeHTML(item.vehicle_model) + '</td><td>' + escapeHTML(item.plate_number) + '</td><td>' + escapeHTML(item.station_name) + '</td>' +
         '<td>' + formatDateTime(item.start_at) + '</td><td>' + formatDateTime(item.end_at) + '</td>' +
         '<td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td>' +
         '<td>' + formatDateTime(item.created_at) + '</td></tr>';
