@@ -15,6 +15,7 @@ from app.schemas import (
     ReservationResponse,
     StationCreate,
     StationResponse,
+    StationUpdate,
     TokenResponse,
     UserRegister,
     UserResponse,
@@ -139,8 +140,31 @@ def create_station(
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
     operator: User = Depends(require_fleet_access)
 ):
-    station = Station(name=data.name, location=data.location)
+    station = Station(
+        name=data.name,
+        location=data.location,
+        latitude=data.latitude,
+        longitude=data.longitude,
+        is_virtual=data.is_virtual,
+    )
     return repositories.add_station(station)
+
+
+@router.patch("/stations/{station_id}", response_model=StationResponse, tags=["Fleet"])
+def update_station(
+    station_id: str,
+    data: StationUpdate,
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+    operator: User = Depends(require_fleet_access),
+):
+    station = repositories.get_station(station_id)
+    if station is None:
+        raise HTTPException(status_code=404, detail="Station not found")
+    for key, value in data.model_dump(exclude_unset=True).items():
+        setattr(station, key, value)
+    repositories.db.commit()
+    repositories.db.refresh(station)
+    return station
 
 
 @router.post("/reservations", response_model=ReservationResponse, status_code=201, tags=["Reservations"])
