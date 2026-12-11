@@ -28,7 +28,9 @@ var elements = {
   reservationForm: document.getElementById("reservation-form"),
   reservationTable: document.getElementById("reservation-table"),
   maintenanceForm: document.getElementById("maintenance-form"),
-  maintenanceTable: document.getElementById("maintenance-table")
+  maintenanceTable: document.getElementById("maintenance-table"),
+  stationMap: document.getElementById("station-map"),
+  stationPicker: document.getElementById("station-picker")
 };
 
 var vehicles = [];
@@ -36,6 +38,10 @@ var stations = [];
 var currentUser = null;
 var reservations = [];
 var maintenanceRequests = [];
+var stationMap = null;
+var stationPickerMap = null;
+var stationPickerMarker = null;
+var editingStationId = null;
 
 function isFleetManager() {
   return currentUser && (currentUser.role === "ADMIN" || currentUser.role === "FLEET_OPERATOR");
@@ -170,7 +176,8 @@ function renderStations() {
     return '<div class="station-item"><div class="station-symbol">⌁</div>' +
       '<div class="station-copy"><strong>' + escapeHTML(station.name) + '</strong><span>' + escapeHTML(station.location) + '</span></div>' +
       '<span class="' + (station.is_active ? "station-active" : "station-inactive") + '">' +
-      (station.is_active ? "Active" : "Inactive") + '</span></div>';
+      (station.is_active ? "Active" : "Inactive") + '</span>' +
+      (isAdmin() ? '<button class="table-action station-edit-button" type="button" data-edit-station="' + escapeHTML(station.id) + '">Map</button>' : '') + '</div>';
   }).join("");
 }
 
@@ -196,6 +203,7 @@ async function loadDashboard() {
     renderStats();
     renderVehicles();
     renderStations();
+    renderStationMap();
     populateModuleVehicleOptions();
     await loadUserModules();
     setConnection(true);
@@ -203,6 +211,7 @@ async function loadDashboard() {
     setConnection(false);
     elements.vehicleTable.innerHTML = '<tr><td colspan="6" class="table-message">Could not load vehicles. Start the API and refresh.</td></tr>';
     elements.stationList.innerHTML = '<div class="table-message">Could not load stations.</div>';
+    if (elements.stationMap) document.getElementById("map-footnote").textContent = "Could not load station locations.";
     elements.vehicleCount.textContent = "Waiting for API connection";
     console.error("GridPulse dashboard:", error);
   } finally {
@@ -535,27 +544,119 @@ async function createVehicle(event) {
   }
 }
 
+function setStationPickerPosition(lat, lng) {
+  document.getElementById("station-latitude").value = Number(lat).toFixed(6);
+  document.getElementById("station-longitude").value = Number(lng).toFixed(6);
+  if (stationPickerMarker) stationPickerMarker.setLatLng([lat, lng]);
+}
+
+function initializeStationPicker() {
+  if (!window.L || stationPickerMap) return;
+  stationPickerMap = L.map("station-picker").setView([36.90, 7.75], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(stationPickerMap);
+  stationPickerMap.on("click", function (event) {
+    var point = event.latlng;
+    if (!stationPickerMarker) stationPickerMarker = L.marker(point).addTo(stationPickerMap);
+    setStationPickerPosition(point.lat, point.lng);
+  });
+  document.getElementById("station-latitude").addEventListener("change", syncPickerFromInputs);
+  document.getElementById("station-longitude").addEventListener("change", syncPickerFromInputs);
+}
+
+function syncPickerFromInputs() {
+  var lat = Number(document.getElementById("station-latitude").value);
+  var lng = Number(document.getElementById("station-longitude").value);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
+  if (!stationPickerMarker) stationPickerMarker = L.marker([lat, lng]).addTo(stationPickerMap);
+  else stationPickerMarker.setLatLng([lat, lng]);
+  stationPickerMap.setView([lat, lng], Math.max(stationPickerMap.getZoom(), 13));
+}
+
+function openStationDialog(station) {
+  editingStationId = station ? station.id : null;
+  document.getElementById("station-form").reset();
+  document.getElementById("station-name").value = station ? station.name : "";
+  document.getElementById("station-location").value = station ? station.location : "";
+  document.getElementById("station-virtual").checked = station ? Boolean(station.is_virtual) : true;
+  document.getElementById("station-submit").textContent = station ? "Save station" : "Create station";
+  showMessage(document.getElementById("station-error"), "");
+  document.getElementById("station-latitude").value = station && station.latitude != null ? station.latitude : "36.900000";
+  document.getElementById("station-longitude").value = station && station.longitude != null ? station.longitude : "7.750000";
+  openDialog(elements.stationDialog);
+  initializeStationPicker();
+  setTimeout(function () {
+    stationPickerMap.invalidateSize();
+    var lat = Number(document.getElementById("station-latitude").value);
+    var lng = Number(document.getElementById("station-longitude").value);
+    if (!stationPickerMarker) stationPickerMarker = L.marker([lat, lng]).addTo(stationPickerMap);
+    else stationPickerMarker.setLatLng([lat, lng]);
+    stationPickerMap.setView([lat, lng], 13);
+  }, 100);
+}
+
 async function createStation(event) {
   event.preventDefault();
   var button = event.submitter;
   button.disabled = true;
   showMessage(document.getElementById("station-error"), "");
+  var payload = {
+    name: document.getElementById("station-name").value.trim(),
+    location: document.getElementById("station-location").value.trim(),
+    latitude: Number(document.getElementById("station-latitude").value),
+    longitude: Number(document.getElementById("station-longitude").value),
+    is_virtual: document.getElementById("station-virtual").checked
+  };
   try {
-    await apiRequest("/stations", {
-      method: "POST",
-      body: JSON.stringify({
-        name: document.getElementById("station-name").value.trim(),
-        location: document.getElementById("station-location").value.trim()
-      })
+    await apiRequest(editingStationId ? "/stations/" + encodeURIComponent(editingStationId) : "/stations", {
+      method: editingStationId ? "PATCH" : "POST",
+      body: JSON.stringify(payload)
     });
     elements.stationDialog.close();
-    document.getElementById("station-form").reset();
+    editingStationId = null;
     await loadDashboard();
   } catch (error) {
     showMessage(document.getElementById("station-error"), error.message);
   } finally {
     button.disabled = false;
   }
+}
+
+function renderStationMap() {
+  if (!window.L || !elements.stationMap) return;
+  if (!stationMap) {
+    stationMap = L.map("station-map").setView([36.90, 7.75], 11);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(stationMap);
+  }
+  stationMap.eachLayer(function (layer) {
+    if (layer instanceof L.Marker || layer instanceof L.CircleMarker) stationMap.removeLayer(layer);
+  });
+  var located = stations.filter(function (station) {
+    return station.latitude != null && station.longitude != null;
+  });
+  located.forEach(function (station) {
+    var marker = L.circleMarker([station.latitude, station.longitude], {
+      radius: 9,
+      color: station.is_virtual ? "#16865c" : "#397da5",
+      fillColor: station.is_virtual ? "#26ad78" : "#5b9fc5",
+      fillOpacity: 0.9,
+      weight: 2
+    }).addTo(stationMap);
+    marker.bindPopup('<strong>' + escapeHTML(station.name) + '</strong><br>' + escapeHTML(station.location) + '<br><span>' + (station.is_virtual ? "Virtual demonstration station" : "Physical station") + '</span>' + (isAdmin() ? '<br><button class="map-popup-edit" type="button" data-map-edit="' + escapeHTML(station.id) + '">Edit station</button>' : ''));
+  });
+  if (located.length) {
+    var bounds = L.latLngBounds(located.map(function (station) { return [station.latitude, station.longitude]; }));
+    stationMap.fitBounds(bounds.pad(0.18), { maxZoom: 14 });
+  } else {
+    stationMap.setView([36.90, 7.75], 11);
+  }
+  var missing = stations.length - located.length;
+  document.getElementById("map-footnote").textContent = located.length + " of " + stations.length + " stations mapped" + (missing ? " · " + missing + " need coordinates (use the Map button in the station list)." : "");
 }
 
 function openEditVehicle(vehicleId) {
