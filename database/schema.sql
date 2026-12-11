@@ -11,13 +11,13 @@ CREATE TYPE maintenancepriority AS ENUM ('LOW', 'MEDIUM', 'HIGH', 'URGENT');
 CREATE TABLE users (
     id VARCHAR(36) PRIMARY KEY,
     full_name VARCHAR(120) NOT NULL,
-    email VARCHAR(255) NOT NULL UNIQUE,
+    email VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     role userrole NOT NULL,
     license_number VARCHAR(80) UNIQUE,
     employee_id VARCHAR(80) UNIQUE
 );
-CREATE INDEX ix_users_email ON users (email);
+CREATE UNIQUE INDEX ix_users_email ON users (email);
 
 CREATE TABLE stations (
     id VARCHAR(36) PRIMARY KEY,
@@ -32,14 +32,14 @@ CREATE TABLE stations (
 CREATE TABLE vehicles (
     id VARCHAR(36) PRIMARY KEY,
     model VARCHAR(120) NOT NULL,
-    plate_number VARCHAR(40) NOT NULL UNIQUE,
+    plate_number VARCHAR(40) NOT NULL,
     battery_level_percent DOUBLE PRECISION NOT NULL,
     estimated_range_km DOUBLE PRECISION NOT NULL,
     state vehiclestate NOT NULL,
     station_id VARCHAR(36) NOT NULL REFERENCES stations(id),
     managed_by_id VARCHAR(36) NOT NULL REFERENCES users(id)
 );
-CREATE INDEX ix_vehicles_plate_number ON vehicles (plate_number);
+CREATE UNIQUE INDEX ix_vehicles_plate_number ON vehicles (plate_number);
 
 CREATE TABLE reservations (
     id VARCHAR(36) PRIMARY KEY,
