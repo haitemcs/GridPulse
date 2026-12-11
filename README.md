@@ -109,6 +109,7 @@ If your local `gridpulse.db` contains demo users, vehicles, stations, reservatio
 ```powershell
 cd E:\\GridPulse
 git pull origin feature/sprint-1-backend
+.venv\\Scripts\\Activate.ps1
 
 # Ensure the latest local SQLite schema is created and updated.
 Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
