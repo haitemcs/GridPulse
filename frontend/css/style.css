@@ -834,3 +834,24 @@ td:first-child {
   .admin-action-grid { grid-template-columns: 1fr; }
   .admin-banner { padding: 12px; }
 }
+
+
+/* Reservation and maintenance workspaces */
+.module-section { margin-top: 24px; scroll-margin-top: 20px; }
+.module-title { display: flex; justify-content: space-between; align-items: end; margin-bottom: 13px; }
+.module-title h2 { margin: 0; font-size: 19px; letter-spacing: -.4px; }
+.module-title p:not(.eyebrow) { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+.module-panel { margin-bottom: 14px; overflow: hidden; }
+.module-form { padding: 0 19px 19px; max-width: 760px; }
+.module-form textarea { resize: vertical; font-family: inherit; line-height: 1.5; }
+.form-two-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.data-table { min-width: 760px; }
+.data-table td { vertical-align: middle; line-height: 1.45; }
+.muted-cell { color: #98a39d; font-size: 9px; }
+.issue-cell { white-space: normal; min-width: 180px; max-width: 280px; }
+.table-select { border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: white; color: var(--ink); font-size: 10px; }
+@media (max-width: 760px) {
+  .module-title h2 { font-size: 17px; }
+  .form-two-columns { grid-template-columns: 1fr; gap: 0; }
+  .module-form { padding: 0 13px 15px; }
+}
