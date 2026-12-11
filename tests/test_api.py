@@ -167,6 +167,7 @@ def test_admin_can_view_reservation_and_maintenance_tables(client):
     }, headers=customer_headers)
     assert maintenance.status_code == 201
 
+    customer_id = client.get("/auth/me", headers=customer_headers).json()["id"]
     admin = User(
         id="test-admin-id",
         full_name="GridPulse Admin",
@@ -178,16 +179,9 @@ def test_admin_can_view_reservation_and_maintenance_tables(client):
 
     admin_reservations = client.get("/admin/reservations")
     assert admin_reservations.status_code == 200
-    assert admin_reservations.json()[0]["customer_id"] == register_id_from_profile(client, customer_headers)
+    assert admin_reservations.json()[0]["customer_id"] == customer_id
     assert admin_reservations.json()[0]["customer_email"] == "customer@example.com"
 
     admin_maintenance = client.get("/admin/maintenance")
     assert admin_maintenance.status_code == 200
     assert admin_maintenance.json()[0]["reporter_email"] == "customer@example.com"
-
-
-
-def register_id_from_profile(client, headers):
-    response = client.get("/auth/me", headers=headers)
-    assert response.status_code == 200
-    return response.json()["id"]
