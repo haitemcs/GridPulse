@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
-from app.models import ReservationStatus, UserRole, VehicleState
+from app.models import MaintenancePriority, MaintenanceStatus, ReservationStatus, UserRole, VehicleState
 
 
 class UserRegister(BaseModel):
@@ -101,3 +101,46 @@ class ReservationResponse(BaseModel):
     end_at: datetime
     status: ReservationStatus
     created_at: datetime
+
+
+
+class ReservationAdminResponse(BaseModel):
+    id: str
+    customer_id: str
+    customer_name: str
+    customer_email: EmailStr
+    vehicle_id: str
+    vehicle_model: str
+    plate_number: str
+    station_name: str
+    start_at: datetime
+    end_at: datetime
+    status: ReservationStatus
+    created_at: datetime
+
+
+class MaintenanceCreate(BaseModel):
+    vehicle_id: str
+    description: str = Field(min_length=5, max_length=1000)
+    priority: MaintenancePriority = MaintenancePriority.MEDIUM
+
+
+class MaintenanceUpdate(BaseModel):
+    status: MaintenanceStatus | None = None
+    scheduled_at: datetime | None = None
+
+
+class MaintenanceResponse(BaseModel):
+    id: str
+    vehicle_id: str
+    vehicle_model: str
+    plate_number: str
+    reported_by_id: str
+    reporter_name: str
+    reporter_email: EmailStr
+    description: str
+    priority: MaintenancePriority
+    status: MaintenanceStatus
+    scheduled_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
