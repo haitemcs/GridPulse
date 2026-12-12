@@ -3,7 +3,7 @@ import getpass
 from sqlalchemy import or_, select
 
 from app.config import ADMIN_EMAIL
-from app.db import SessionLocal, create_tables
+from app.db import SessionLocal
 from app.models import User, UserRole
 from app.security import hash_password
 
@@ -13,8 +13,6 @@ def main():
     password = getpass.getpass("Choose admin password (minimum 8 characters): ")
     if len(password) < 8:
         raise SystemExit("Password must contain at least 8 characters.")
-
-    create_tables()
 
     with SessionLocal() as db:
         admin = db.scalar(

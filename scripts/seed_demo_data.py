@@ -4,7 +4,7 @@ import random
 from sqlalchemy import select
 
 from app.config import ADMIN_EMAIL
-from app.db import SessionLocal, create_tables
+from app.db import SessionLocal
 from app.models import (
     MaintenancePriority,
     MaintenanceRequest,
@@ -55,7 +55,6 @@ CUSTOMERS = [
 
 def main():
     random.seed(42)
-    create_tables()
 
     with SessionLocal() as db:
         manager = db.scalar(select(User).where(User.email == ADMIN_EMAIL))

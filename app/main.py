@@ -6,7 +6,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router
-from app.db import create_tables
 
 # Create the FastAPI application and describe it in the API documentation.
 app = FastAPI(
@@ -30,12 +29,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-# Prepare the database before the API starts accepting requests.
-@app.on_event("startup")
-def startup() -> None:
-    create_tables()
 
 
 app.include_router(router)
