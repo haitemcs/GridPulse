@@ -41,6 +41,7 @@ var stations = [];
 var currentUser = null;
 var reservations = [];
 var maintenanceRequests = [];
+var availabilityRequest = 0;
 var stationMap = null;
 var stationPickerMap = null;
 var stationPickerMarker = null;
@@ -207,8 +208,9 @@ async function loadDashboard() {
     renderVehicles();
     renderStations();
     renderStationMap();
-    populateModuleVehicleOptions();
+    await populateModuleVehicleOptions();
     await loadUserModules();
+    renderAdminAnalytics();
     setConnection(true);
   } catch (error) {
     setConnection(false);
@@ -239,23 +241,24 @@ function shortId(value) {
   return value ? value.slice(0, 8) : "—";
 }
 
-function populateModuleVehicleOptions() {
-  var available = vehicles.filter(function (vehicle) {
-    return vehicle.state === "AVAILABLE";
-  });
-  var options = available.map(function (vehicle) {
-    return '<option value="' + escapeHTML(vehicle.id) + '">' +
-      escapeHTML(vehicle.model) + ' — ' + escapeHTML(vehicle.plate_number) + '</option>';
-  }).join("");
-  var reservationSelect = document.getElementById("reservation-vehicle");
-  var maintenanceSelect = document.getElementById("maintenance-vehicle");
-  reservationSelect.innerHTML = options || '<option value="">No available vehicles</option>';
-  maintenanceSelect.innerHTML = vehicles.map(function (vehicle) {
-    return '<option value="' + escapeHTML(vehicle.id) + '">' +
-      escapeHTML(vehicle.model) + ' — ' + escapeHTML(vehicle.plate_number) + '</option>';
-  }).join("") || '<option value="">No vehicles registered</option>';
-  document.querySelector("#reservation-form button[type='submit']").disabled = !available.length;
-  document.querySelector("#maintenance-form button[type='submit']").disabled = !vehicles.length;
+function setDefaultReservationPeriod() {
+  var a=document.getElementById("reservation-start"),b=document.getElementById("reservation-end");if(a.value&&b.value)return;
+  var start=new Date(Date.now()+3600000);start.setMinutes(Math.ceil(start.getMinutes()/15)*15,0,0);var end=new Date(start.getTime()+3600000);
+  a.value=toLocalDateTime(start.toISOString());b.value=toLocalDateTime(end.toISOString());
+}
+async function populateModuleVehicleOptions(){
+  document.getElementById("maintenance-vehicle").innerHTML=vehicles.map(function(v){return '<option value="'+escapeHTML(v.id)+'">'+escapeHTML(v.model)+' — '+escapeHTML(v.plate_number)+'</option>';}).join("")||'<option value="">No vehicles registered</option>';
+  setDefaultReservationPeriod();await refreshAvailableVehicles();document.querySelector("#maintenance-form button[type='submit']").disabled=!vehicles.length;
+}
+async function refreshAvailableVehicles(){
+  var a=document.getElementById("reservation-start").value,b=document.getElementById("reservation-end").value,s=document.getElementById("reservation-vehicle"),button=document.querySelector("#reservation-form button[type='submit']"),note=document.getElementById("availability-note"),id=++availabilityRequest;
+  if(!a||!b){s.innerHTML='<option value="">Choose a booking period first</option>';button.disabled=true;note.textContent="Choose start and end times to check availability.";return;}
+  var start=new Date(a),end=new Date(b);if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start<=new Date()||end<=start){s.innerHTML='<option value="">Choose a valid future period</option>';button.disabled=true;note.textContent="The start must be in the future and the end must be later.";return;}
+  s.innerHTML='<option value="">Checking availability…</option>';button.disabled=true;note.textContent="Checking reservations, maintenance and vehicle status…";
+  try{var available=await apiRequest("/vehicles/available?start_at="+encodeURIComponent(start.toISOString())+"&end_at="+encodeURIComponent(end.toISOString()));if(id!==availabilityRequest)return;
+    s.innerHTML=available.map(function(v){return '<option value="'+escapeHTML(v.id)+'">'+escapeHTML(v.model)+' — '+escapeHTML(v.plate_number)+' · '+Number(v.estimated_range_km).toLocaleString()+' km</option>';}).join("")||'<option value="">No vehicles available for this period</option>';
+    button.disabled=!available.length;note.textContent=available.length+" genuinely available vehicle"+(available.length===1?"":"s")+" for this period.";
+  }catch(error){if(id!==availabilityRequest)return;s.innerHTML='<option value="">Availability check failed</option>';button.disabled=true;note.textContent=error.message;}
 }
 
 async function loadUserModules() {
@@ -307,13 +310,13 @@ function renderReservations() {
     head.innerHTML = '<tr><th>RESERVATION ID</th><th>VEHICLE</th><th>PLATE</th><th>START</th><th>END</th><th>STATUS</th></tr>';
     elements.reservationTable.innerHTML = reservations.length ? reservations.map(function (item) {
       var vehicle = vehicles.find(function (v) { return v.id === item.vehicle_id; }) || {};
-      return '<tr><td title="' + escapeHTML(item.id) + '">' + shortId(item.id) + '</td>' +
-        '<td>' + escapeHTML(vehicle.model || item.vehicle_id) + '</td><td>' + escapeHTML(vehicle.plate_number || "—") + '</td>' +
-        '<td>' + formatDateTime(item.start_at) + '</td><td>' + formatDateTime(item.end_at) + '</td>' +
-        '<td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td></tr>';
+      var canCancel=item.status==="CONFIRMED"&&new Date(item.start_at)>new Date();
+      return '<tr><td title="'+escapeHTML(item.id)+'">'+shortId(item.id)+'</td>'+'<td>'+escapeHTML(vehicle.model||item.vehicle_id)+'</td><td>'+escapeHTML(vehicle.plate_number||"—")+'</td>'+'<td>'+formatDateTime(item.start_at)+'</td><td>'+formatDateTime(item.end_at)+'</td>'+'<td><span class="status '+statusClass(item.status)+'">'+formatStatus(item.status)+'</span>'+(canCancel?' <button class="table-action" type="button" data-cancel-reservation="'+escapeHTML(item.id)+'">Cancel</button>':'')+'</td></tr>';
     }).join("") : '<tr><td colspan="6" class="table-message">You have no reservations yet.</td></tr>';
   }
 }
+
+function renderAdminAnalytics(){var panel=document.getElementById("admin-analytics");if(!panel||!isAdmin())return;var count={CONFIRMED:0,ACTIVE:0,COMPLETED:0,CANCELLED:0};reservations.forEach(function(x){if(count[x.status]!==undefined)count[x.status]++;});var open=maintenanceRequests.filter(function(x){return ["OPEN","SCHEDULED","IN_PROGRESS"].includes(x.status);}).length;var urgent=maintenanceRequests.filter(function(x){return ["HIGH","URGENT"].includes(x.priority)&&["OPEN","SCHEDULED","IN_PROGRESS"].includes(x.status);}).length;var active=stations.filter(function(x){return (x.status||(x.is_active?"ACTIVE":"OUT_OF_SERVICE"))==="ACTIVE";}).length;var usage={};reservations.forEach(function(x){usage[x.vehicle_model]=(usage[x.vehicle_model]||0)+1;});var top=Object.keys(usage).sort(function(a,b){return usage[b]-usage[a];}).slice(0,5);panel.innerHTML='<div class="analytics-grid"><article class="analytics-card"><span>Fleet vehicles</span><strong>'+vehicles.length+'</strong><small>'+vehicles.filter(function(x){return x.state==="AVAILABLE";}).length+' currently marked available</small></article><article class="analytics-card"><span>Reservations</span><strong>'+reservations.length+'</strong><small>'+count.CONFIRMED+' confirmed · '+count.ACTIVE+' active · '+count.COMPLETED+' completed · '+count.CANCELLED+' cancelled</small></article><article class="analytics-card"><span>Maintenance</span><strong>'+open+'</strong><small>'+urgent+' high/urgent open reports</small></article><article class="analytics-card"><span>Charging stations</span><strong>'+stations.length+'</strong><small>'+active+' active · '+stations.reduce(function(n,x){return n+Number(x.available_chargers||0);},0)+' charging points available</small></article></div><div class="analytics-usage"><strong>Most reserved vehicles</strong>'+(top.length?'<ol>'+top.map(function(x){return '<li>'+escapeHTML(x)+'<span>'+usage[x]+' bookings</span></li>';}).join("")+'</ol>':'<p>No reservation activity yet.</p>')+'</div>';}
 
 function renderMaintenance() {
   var head = document.getElementById("maintenance-head");
@@ -368,7 +371,6 @@ async function createReservation(event) {
       })
     });
     elements.reservationForm.reset();
-    await loadUserModules();
     await loadDashboard();
   } catch (error) {
     showMessage(document.getElementById("reservation-error"), error.message);
@@ -392,7 +394,7 @@ async function createMaintenance(event) {
       })
     });
     elements.maintenanceForm.reset();
-    await loadUserModules();
+    await loadDashboard();
   } catch (error) {
     showMessage(document.getElementById("maintenance-error"), error.message);
   } finally {
@@ -584,6 +586,8 @@ function openStationDialog(station) {
   document.getElementById("station-name").value = station ? station.name : "";
   document.getElementById("station-location").value = station ? station.location : "";
   document.getElementById("station-virtual").checked = station ? Boolean(station.is_virtual) : true;
+  document.getElementById("station-status").value=station?(station.status||(station.is_active?"ACTIVE":"OUT_OF_SERVICE")):"ACTIVE";
+  document.getElementById("station-chargers").value=station?station.charger_count:8;document.getElementById("station-available-chargers").value=station?station.available_chargers:8;document.getElementById("station-power").value=station?station.charging_power_kw:150;
   document.getElementById("station-submit").textContent = station ? "Save station" : "Create station";
   showMessage(document.getElementById("station-error"), "");
   document.getElementById("station-latitude").value = station && station.latitude != null ? station.latitude : "36.900000";
@@ -610,7 +614,8 @@ async function createStation(event) {
     location: document.getElementById("station-location").value.trim(),
     latitude: Number(document.getElementById("station-latitude").value),
     longitude: Number(document.getElementById("station-longitude").value),
-    is_virtual: document.getElementById("station-virtual").checked
+    is_virtual: document.getElementById("station-virtual").checked,
+    status:document.getElementById("station-status").value,charger_count:Number(document.getElementById("station-chargers").value),available_chargers:Number(document.getElementById("station-available-chargers").value),charging_power_kw:Number(document.getElementById("station-power").value)
   };
   try {
     await apiRequest(editingStationId ? "/stations/" + encodeURIComponent(editingStationId) : "/stations", {
@@ -650,7 +655,8 @@ function renderStationMap() {
       fillOpacity: 0.9,
       weight: 2
     }).addTo(stationMap);
-    marker.bindPopup('<strong>' + escapeHTML(station.name) + '</strong><br>' + escapeHTML(station.location) + '<br><span>' + (station.is_virtual ? "Virtual demonstration station" : "Physical station") + '</span>' + (isAdmin() ? '<br><button class="map-popup-edit" type="button" data-map-edit="' + escapeHTML(station.id) + '">Edit station</button>' : ''));
+    var status=station.status||(station.is_active?"ACTIVE":"OUT_OF_SERVICE");
+    var popup='<div class="station-popup"><strong>'+escapeHTML(station.name)+'</strong><div class="muted-cell">Station ID: '+escapeHTML(station.id)+'</div><p>'+escapeHTML(station.location)+'</p><div><b>Status:</b> '+formatStatus(status)+'</div><div><b>Charging points:</b> '+Number(station.available_chargers||0)+' available / '+Number(station.charger_count||0)+' total</div><div><b>Power:</b> '+Number(station.charging_power_kw||0)+' kW</div><div><b>Coordinates:</b> '+Number(station.latitude).toFixed(5)+', '+Number(station.longitude).toFixed(5)+'</div><div>'+(station.is_virtual?'Virtual demonstration station':'Physical station')+'</div>'+(isAdmin()?'<button class="map-popup-edit" type="button" data-map-edit="'+escapeHTML(station.id)+'">Edit station</button>':'')+'</div>';marker.bindPopup(popup);
   });
   if (located.length) {
     var bounds = L.latLngBounds(located.map(function (station) { return [station.latitude, station.longitude]; }));
@@ -726,6 +732,8 @@ document.getElementById("vehicle-form").addEventListener("submit", createVehicle
 document.getElementById("station-form").addEventListener("submit", createStation);
 document.getElementById("edit-vehicle-form").addEventListener("submit", updateVehicle);
 elements.reservationForm.addEventListener("submit", createReservation);
+document.getElementById("reservation-start").addEventListener("change",refreshAvailableVehicles);document.getElementById("reservation-end").addEventListener("change",refreshAvailableVehicles);
+elements.reservationTable.addEventListener("click",async function(event){var button=event.target.closest("[data-cancel-reservation]");if(!button||!currentUser||currentUser.role!=="CUSTOMER")return;button.disabled=true;try{await apiRequest("/reservations/"+encodeURIComponent(button.getAttribute("data-cancel-reservation"))+"/cancel",{method:"POST"});await loadDashboard();}catch(error){alert(error.message);button.disabled=false;}});
 elements.maintenanceForm.addEventListener("submit", createMaintenance);
 elements.maintenanceTable.addEventListener("click", function (event) {
   var button = event.target.closest("[data-save-maintenance]");

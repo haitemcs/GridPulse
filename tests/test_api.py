@@ -193,3 +193,26 @@ def test_admin_can_view_reservation_and_maintenance_tables(client):
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["status"] == "SCHEDULED"
+
+
+def test_date_specific_availability_excludes_conflicts_and_maintenance(client):
+    register(client);register(client,"FLEET_OPERATOR","operator@example.com")
+    ch={"Authorization":f"Bearer {token(client,'customer@example.com')}"};oh={"Authorization":f"Bearer {token(client,'operator@example.com')}"}
+    station=client.post("/stations",json={"name":"Availability Depot","location":"Annaba"},headers=oh).json()
+    def make_vehicle(plate):return client.post("/vehicles",json={"model":"Availability EV","plate_number":plate,"battery_level_percent":90,"estimated_range_km":300,"station_id":station["id"]},headers=oh).json()
+    booked,repair,free=make_vehicle("DZ-AVAIL-BOOKED"),make_vehicle("DZ-AVAIL-REPAIR"),make_vehicle("DZ-AVAIL-FREE")
+    start=datetime.now(timezone.utc)+timedelta(days=1);end=start+timedelta(hours=2);period={"start_at":start.isoformat(),"end_at":end.isoformat()}
+    assert client.post("/reservations",json=dict(period,vehicle_id=booked["id"]),headers=ch).status_code==201
+    assert client.post("/maintenance",json={"vehicle_id":repair["id"],"description":"Brake inspection required","priority":"HIGH"},headers=ch).status_code==201
+    result=client.get("/vehicles/available",params=period);assert result.status_code==200
+    ids={v["id"] for v in result.json()};assert free["id"] in ids and booked["id"] not in ids and repair["id"] not in ids
+
+
+def test_customer_can_cancel_future_reservation(client):
+    register(client);register(client,"FLEET_OPERATOR","operator@example.com")
+    ch={"Authorization":f"Bearer {token(client,'customer@example.com')}"};oh={"Authorization":f"Bearer {token(client,'operator@example.com')}"}
+    station=client.post("/stations",json={"name":"Cancel Depot","location":"Annaba"},headers=oh).json()
+    vehicle=client.post("/vehicles",json={"model":"Cancel EV","plate_number":"DZ-CANCEL-001","battery_level_percent":90,"estimated_range_km":300,"station_id":station["id"]},headers=oh).json()
+    start=datetime.now(timezone.utc)+timedelta(days=1);end=start+timedelta(hours=1)
+    created=client.post("/reservations",json={"vehicle_id":vehicle["id"],"start_at":start.isoformat(),"end_at":end.isoformat()},headers=ch);assert created.status_code==201
+    cancelled=client.post("/reservations/"+created.json()["id"]+"/cancel",headers=ch);assert cancelled.status_code==200 and cancelled.json()["status"]=="CANCELLED"

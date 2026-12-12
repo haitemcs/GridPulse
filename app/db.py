@@ -59,3 +59,18 @@ def create_tables():
                 connection.execute(text("ALTER TABLE stations ADD COLUMN longitude FLOAT"))
             if "is_virtual" not in columns:
                 connection.execute(text("ALTER TABLE stations ADD COLUMN is_virtual BOOLEAN NOT NULL DEFAULT 1"))
+            if "status" not in columns:
+                connection.execute(text("ALTER TABLE stations ADD COLUMN status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE'"))
+            if "charger_count" not in columns:
+                connection.execute(text("ALTER TABLE stations ADD COLUMN charger_count INTEGER NOT NULL DEFAULT 8"))
+            if "available_chargers" not in columns:
+                connection.execute(text("ALTER TABLE stations ADD COLUMN available_chargers INTEGER NOT NULL DEFAULT 8"))
+            if "charging_power_kw" not in columns:
+                connection.execute(text("ALTER TABLE stations ADD COLUMN charging_power_kw FLOAT NOT NULL DEFAULT 150"))
+    else:
+        columns = {column["name"] for column in inspect(engine).get_columns("stations")}
+        migrations = {"status": "ALTER TABLE stations ADD COLUMN status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE'", "charger_count": "ALTER TABLE stations ADD COLUMN charger_count INTEGER NOT NULL DEFAULT 8", "available_chargers": "ALTER TABLE stations ADD COLUMN available_chargers INTEGER NOT NULL DEFAULT 8", "charging_power_kw": "ALTER TABLE stations ADD COLUMN charging_power_kw DOUBLE PRECISION NOT NULL DEFAULT 150"}
+        with engine.begin() as connection:
+            for column, statement in migrations.items():
+                if column not in columns:
+                    connection.execute(text(statement))

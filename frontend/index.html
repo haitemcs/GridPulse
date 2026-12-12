@@ -164,12 +164,13 @@
           <button class="admin-action" id="admin-add-station" type="button"><strong>＋ Add a charging station</strong><span>Add a new station to the fleet network.</span></button>
         </div>
       </section>
+      <section class="admin-tools admin-only" id="admin-dashboard" hidden><div class="panel-heading"><div><h2>Operations dashboard</h2><p>Live fleet, reservation, maintenance and charging-station overview.</p></div></div><div id="admin-analytics"></div></section>
       <section class="module-section" id="reservations">
         <div class="module-title"><div><p class="eyebrow">BOOKING MANAGEMENT</p><h2>Reservations</h2><p>Book an available vehicle and track reservation details.</p></div></div>
         <article class="panel module-panel customer-only" id="reservation-create-panel" hidden>
           <div class="panel-heading"><div><h2>Book a vehicle</h2><p>Select a vehicle and reservation period.</p></div></div>
           <form id="reservation-form" class="module-form">
-            <label class="field-label" for="reservation-vehicle">Available vehicle</label><select class="form-input" id="reservation-vehicle" required></select>
+            <label class="field-label" for="reservation-vehicle">Available vehicle for selected period</label><select class="form-input" id="reservation-vehicle" required></select><p class="availability-note" id="availability-note" aria-live="polite">Choose start and end times to check live availability.</p>
             <div class="form-two-columns">
               <div><label class="field-label" for="reservation-start">Start date and time</label><input class="form-input" id="reservation-start" type="datetime-local" required></div>
               <div><label class="field-label" for="reservation-end">End date and time</label><input class="form-input" id="reservation-end" type="datetime-local" required></div>
@@ -255,6 +256,8 @@
       <div class="map-picker-heading"><label class="field-label" for="station-picker">Choose exact position</label><span>Click the map to place the marker</span></div>
       <div id="station-picker" class="station-picker" aria-label="Click to select station location"></div>
       <div class="form-two-columns"><div><label class="field-label" for="station-latitude">Latitude</label><input class="form-input" id="station-latitude" type="number" step="any" min="-90" max="90" required placeholder="36.90"></div><div><label class="field-label" for="station-longitude">Longitude</label><input class="form-input" id="station-longitude" type="number" step="any" min="-180" max="180" required placeholder="7.75"></div></div>
+      <div class="form-two-columns"><div><label class="field-label" for="station-chargers">Total charging points</label><input class="form-input" id="station-chargers" type="number" min="0" max="500" value="8" required></div><div><label class="field-label" for="station-available-chargers">Available charging points</label><input class="form-input" id="station-available-chargers" type="number" min="0" max="500" value="8" required></div></div>
+      <div class="form-two-columns"><div><label class="field-label" for="station-power">Charging power (kW)</label><input class="form-input" id="station-power" type="number" min="1" max="1000" step="0.1" value="150" required></div><div><label class="field-label" for="station-status">Station status</label><select class="form-input" id="station-status"><option value="ACTIVE">Active</option><option value="MAINTENANCE">Maintenance</option><option value="OUT_OF_SERVICE">Out of service</option></select></div></div>
       <label class="station-checkbox"><input id="station-virtual" type="checkbox" checked> Virtual demonstration station</label>
       <p class="form-error" id="station-error" role="alert"></p><button class="primary-button full-width" id="station-submit" type="submit">Create station</button>
     </form>

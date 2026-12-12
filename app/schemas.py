@@ -39,6 +39,16 @@ class StationCreate(BaseModel):
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
     is_virtual: bool = True
+    status: str = Field(default="ACTIVE", pattern="^(ACTIVE|MAINTENANCE|OUT_OF_SERVICE)$")
+    charger_count: int = Field(default=8, ge=0, le=500)
+    available_chargers: int = Field(default=8, ge=0, le=500)
+    charging_power_kw: float = Field(default=150, gt=0, le=1000)
+
+    @model_validator(mode="after")
+    def validate_chargers(self):
+        if self.available_chargers > self.charger_count:
+            raise ValueError("available_chargers cannot exceed charger_count")
+        return self
 
 
 class StationUpdate(BaseModel):
@@ -48,6 +58,10 @@ class StationUpdate(BaseModel):
     longitude: float | None = Field(default=None, ge=-180, le=180)
     is_virtual: bool | None = None
     is_active: bool | None = None
+    status: str | None = Field(default=None, pattern="^(ACTIVE|MAINTENANCE|OUT_OF_SERVICE)$")
+    charger_count: int | None = Field(default=None, ge=0, le=500)
+    available_chargers: int | None = Field(default=None, ge=0, le=500)
+    charging_power_kw: float | None = Field(default=None, gt=0, le=1000)
 
 
 class StationResponse(BaseModel):
@@ -60,6 +74,10 @@ class StationResponse(BaseModel):
     longitude: float | None
     is_virtual: bool
     is_active: bool
+    status: str
+    charger_count: int
+    available_chargers: int
+    charging_power_kw: float
 
 
 class VehicleCreate(BaseModel):

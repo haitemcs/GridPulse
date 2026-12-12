@@ -1,7 +1,8 @@
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.models import Reservation, ReservationStatus, User, UserRole, Vehicle, VehicleState
+from app.models import MaintenanceRequest, MaintenanceStatus, Reservation, ReservationStatus, User, UserRole, Vehicle, VehicleState
 from app.repositories import SqlAlchemyRepositories
 from app.schemas import ReservationCreate, UserRegister, VehicleCreate
 from app.security import hash_password
@@ -19,6 +20,11 @@ class ReservationService:
 
         if vehicle.state != VehicleState.AVAILABLE:
             raise HTTPException(status_code=409, detail="Vehicle is not eligible for reservation")
+        if not vehicle.station.is_active or vehicle.station.status != "ACTIVE":
+            raise HTTPException(status_code=409, detail="The vehicle's charging station is not active")
+        active_maintenance = self.repositories.db.scalar(select(MaintenanceRequest.id).where(MaintenanceRequest.vehicle_id == vehicle.id, MaintenanceRequest.status.in_((MaintenanceStatus.OPEN, MaintenanceStatus.SCHEDULED, MaintenanceStatus.IN_PROGRESS))).limit(1))
+        if active_maintenance:
+            raise HTTPException(status_code=409, detail="Vehicle is unavailable because it has an active maintenance request")
 
         if vehicle.battery_level_percent <= 0 or vehicle.estimated_range_km <= 0:
             raise HTTPException(

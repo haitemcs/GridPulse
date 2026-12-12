@@ -1,8 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import get_current_user, get_repositories, require_admin, require_fleet_access, require_role
-from app.models import MaintenanceRequest, ReservationStatus, Station, User, UserRole
+from app.models import MaintenanceRequest, MaintenanceStatus, ReservationStatus, Station, User, UserRole, VehicleState
 from app.presenters import ReservationPresenter
 from app.repositories import SqlAlchemyRepositories
 from app.schemas import (
@@ -66,6 +69,15 @@ def list_vehicles(
     repositories: SqlAlchemyRepositories = Depends(get_repositories)
 ):
     return repositories.list_vehicles()
+
+
+@router.get("/vehicles/available", response_model=list[VehicleResponse], tags=["Vehicles"])
+def available_vehicles(start_at: datetime = Query(...), end_at: datetime = Query(...), repositories: SqlAlchemyRepositories = Depends(get_repositories)):
+    if start_at.tzinfo is None or end_at.tzinfo is None:
+        raise HTTPException(status_code=422, detail="start_at and end_at must include a timezone")
+    if start_at <= datetime.now(timezone.utc) or end_at <= start_at:
+        raise HTTPException(status_code=422, detail="Choose a future period with end_at later than start_at")
+    return repositories.list_available_vehicles(start_at, end_at)
 
 
 @router.get("/vehicles/{vehicle_id}", response_model=VehicleResponse, tags=["Vehicles"])
@@ -146,6 +158,10 @@ def create_station(
         latitude=data.latitude,
         longitude=data.longitude,
         is_virtual=data.is_virtual,
+        status=data.status,
+        charger_count=data.charger_count,
+        available_chargers=data.available_chargers,
+        charging_power_kw=data.charging_power_kw,
     )
     return repositories.add_station(station)
 
@@ -160,8 +176,15 @@ def update_station(
     station = repositories.get_station(station_id)
     if station is None:
         raise HTTPException(status_code=404, detail="Station not found")
-    for key, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    if "charger_count" in changes and "available_chargers" not in changes:
+        changes["available_chargers"] = min(station.available_chargers, changes["charger_count"])
+    if changes.get("available_chargers", station.available_chargers) > changes.get("charger_count", station.charger_count):
+        raise HTTPException(status_code=422, detail="Available charging points cannot exceed total charging points")
+    for key, value in changes.items():
         setattr(station, key, value)
+    if "status" in changes:
+        station.is_active = station.status == "ACTIVE"
     repositories.db.commit()
     repositories.db.refresh(station)
     return station
@@ -271,6 +294,8 @@ def create_maintenance_request(
         description=data.description,
         priority=data.priority,
     )
+    if vehicle.state != VehicleState.OUT_OF_SERVICE:
+        vehicle.state = VehicleState.MAINTENANCE
     created = repositories.add_maintenance_request(request)
     return maintenance_response(created)
 
@@ -309,6 +334,12 @@ def update_maintenance_request(
 
     for key, value in changes.items():
         setattr(request, key, value)
+    active_statuses = (MaintenanceStatus.OPEN, MaintenanceStatus.SCHEDULED, MaintenanceStatus.IN_PROGRESS)
+    other_active = repositories.db.scalar(select(MaintenanceRequest.id).where(MaintenanceRequest.vehicle_id == request.vehicle_id, MaintenanceRequest.id != request.id, MaintenanceRequest.status.in_(active_statuses)).limit(1))
+    if request.status in active_statuses and request.vehicle.state != VehicleState.OUT_OF_SERVICE:
+        request.vehicle.state = VehicleState.MAINTENANCE
+    elif not other_active and request.vehicle.state == VehicleState.MAINTENANCE:
+        request.vehicle.state = VehicleState.AVAILABLE
 
     repositories.commit()
     repositories.db.refresh(request)

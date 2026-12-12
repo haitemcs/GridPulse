@@ -26,7 +26,11 @@ CREATE TABLE stations (
     latitude DOUBLE PRECISION,
     longitude DOUBLE PRECISION,
     is_virtual BOOLEAN NOT NULL DEFAULT TRUE,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
+    charger_count INTEGER NOT NULL DEFAULT 8 CHECK (charger_count >= 0),
+    available_chargers INTEGER NOT NULL DEFAULT 8 CHECK (available_chargers >= 0 AND available_chargers <= charger_count),
+    charging_power_kw DOUBLE PRECISION NOT NULL DEFAULT 150 CHECK (charging_power_kw > 0)
 );
 
 CREATE TABLE vehicles (

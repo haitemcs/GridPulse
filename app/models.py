@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Enum as SAEnum,
     Float,
+    Integer,
     ForeignKey,
     String,
 )
@@ -99,6 +100,10 @@ class Station(Base):
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     is_virtual: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="ACTIVE", nullable=False)
+    charger_count: Mapped[int] = mapped_column(Integer, default=8, nullable=False)
+    available_chargers: Mapped[int] = mapped_column(Integer, default=8, nullable=False)
+    charging_power_kw: Mapped[float] = mapped_column(Float, default=150.0, nullable=False)
     vehicles: Mapped[list["Vehicle"]] = relationship(
         back_populates="station"
     )
