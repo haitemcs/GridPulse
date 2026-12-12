@@ -6,12 +6,14 @@ import time
 
 from fastapi import HTTPException, status
 
+# In production, set SECRET_KEY in the environment.
 SECRET_KEY = os.getenv(
     "SECRET_KEY",
     "development-only-change-this-secret",
 )
 
 
+# Store a salted password hash, never the original password.
 def hash_password(password: str) -> str:
     salt = os.urandom(16)
     password_bytes = password.encode()
@@ -47,6 +49,7 @@ def verify_password(password: str, encoded: str) -> bool:
         return False
 
 
+# Create a signed token that expires after 12 hours.
 def create_access_token(user_id: str) -> str:
     expiration_time = int(time.time()) + 60 * 60 * 12
     payload_text = f"{user_id}:{expiration_time}"
@@ -68,6 +71,7 @@ def create_access_token(user_id: str) -> str:
     return f"{payload}.{encoded_signature}"
 
 
+# Verify the token signature and expiry, then return its user ID.
 def read_access_token(token: str) -> str:
     try:
         payload, encoded_signature = token.split(".", 1)
