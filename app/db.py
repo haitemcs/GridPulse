@@ -44,6 +44,7 @@ def get_db():
         db.close()
 
 
+# Create missing tables and apply small migrations to existing databases.
 def create_tables():
     from app import models
 
