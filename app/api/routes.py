@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -9,6 +10,9 @@ from app.models import MaintenanceRequest, MaintenanceStatus, Reservation, Reser
 from app.presenters import ReservationPresenter
 from app.repositories import SqlAlchemyRepositories
 from app.schemas import (
+    AdminUserCreate,
+    AdminUserResponse,
+    AdminUserStatusUpdate,
     LoginRequest,
     MaintenanceCreate,
     MaintenanceResponse,
@@ -26,7 +30,7 @@ from app.schemas import (
     VehicleResponse,
     VehicleUpdate,
 )
-from app.security import create_access_token, verify_password
+from app.security import create_access_token, hash_password, verify_password
 from app.services import AccountService, FleetService
 
 router = APIRouter()
@@ -54,7 +58,7 @@ def login(
     email = str(data.email).lower()
     user = repositories.get_user_by_email(email)
 
-    if user is None:
+    if user is None or not user.is_active:
         raise HTTPException(status_code=401, detail="Incorrect email or password")
 
     if not verify_password(data.password, user.password_hash):
@@ -62,6 +66,25 @@ def login(
 
     token = create_access_token(user.id)
     return TokenResponse(access_token=token)
+
+
+@router.delete("/auth/me", status_code=status.HTTP_204_NO_CONTENT, tags=["Authentication"])
+def delete_my_account(response: Response, customer: User = Depends(require_role(UserRole.CUSTOMER)), repositories: SqlAlchemyRepositories = Depends(get_repositories)):
+    now = datetime.now(timezone.utc)
+    active_booking = repositories.db.scalar(select(Reservation.id).where(Reservation.customer_id == customer.id, Reservation.status.in_((ReservationStatus.ACTIVE, ReservationStatus.CONFIRMED)), Reservation.start_at <= now, Reservation.end_at > now).limit(1))
+    if active_booking:
+        raise HTTPException(status_code=409, detail="You cannot close your account while a reservation is currently active. Contact the fleet administrator first.")
+    future_bookings = repositories.db.scalars(select(Reservation).where(Reservation.customer_id == customer.id, Reservation.status == ReservationStatus.CONFIRMED, Reservation.start_at > now)).all()
+    for booking in future_bookings:
+        booking.status = ReservationStatus.CANCELLED
+    customer.full_name = "Deleted customer"
+    customer.email = f"deleted+{customer.id}@accounts.gridpulse.invalid"
+    customer.password_hash = hash_password(str(uuid4()))
+    customer.license_number = None
+    customer.is_active = False
+    repositories.commit()
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
 @router.get("/vehicles", response_model=list[VehicleResponse], tags=["Vehicles"])
@@ -268,6 +291,29 @@ def maintenance_response(request: MaintenanceRequest) -> dict:
         "created_at": request.created_at,
         "updated_at": request.updated_at,
     }
+
+
+@router.get("/admin/users", response_model=list[AdminUserResponse], tags=["Admin"])
+def admin_list_users(admin: User = Depends(require_admin), repositories: SqlAlchemyRepositories = Depends(get_repositories)):
+    return repositories.list_users()
+
+
+@router.post("/admin/users", response_model=AdminUserResponse, status_code=201, tags=["Admin"])
+def admin_create_user(data: AdminUserCreate, admin: User = Depends(require_admin), repositories: SqlAlchemyRepositories = Depends(get_repositories)):
+    return AccountService(repositories).create_by_admin(data)
+
+
+@router.patch("/admin/users/{user_id}/status", response_model=AdminUserResponse, tags=["Admin"])
+def admin_update_user_status(user_id: str, data: AdminUserStatusUpdate, admin: User = Depends(require_admin), repositories: SqlAlchemyRepositories = Depends(get_repositories)):
+    user = repositories.get_user(user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    if user.id == admin.id or user.role == UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Administrator accounts cannot be changed here")
+    user.is_active = data.is_active
+    repositories.commit()
+    repositories.db.refresh(user)
+    return user
 
 
 @router.get("/admin/reservations", response_model=list[ReservationAdminResponse], tags=["Admin"])

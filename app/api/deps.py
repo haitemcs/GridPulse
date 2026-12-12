@@ -25,8 +25,8 @@ def get_current_user(
     user_id = read_access_token(credentials.credentials)
     user = repositories.get_user(user_id)
 
-    if user is None:
-        raise HTTPException(status_code=401, detail="User no longer exists")
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="This account is inactive or no longer exists")
 
     return user
 

@@ -54,6 +54,9 @@ class SqlAlchemyRepositories:
     def get_user(self, user_id: str) -> User | None:
         return self.db.get(User, user_id)
 
+    def list_users(self) -> list[User]:
+        return list(self.db.scalars(select(User).order_by(User.role, User.full_name)))
+
     def add_user(self, user: User) -> User:
         self.db.add(user)
         self.db.commit()

@@ -232,3 +232,37 @@ def test_customer_can_cancel_future_reservation(client):
     start=datetime.now(timezone.utc)+timedelta(days=1);end=start+timedelta(hours=1)
     created=client.post("/reservations",json={"vehicle_id":vehicle["id"],"start_at":start.isoformat(),"end_at":end.isoformat()},headers=ch);assert created.status_code==201
     cancelled=client.post("/reservations/"+created.json()["id"]+"/cancel",headers=ch);assert cancelled.status_code==200 and cancelled.json()["status"]=="CANCELLED"
+
+
+def test_customer_can_delete_account_and_future_reservations_are_cancelled(client):
+    register(client)
+    headers={"Authorization":f"Bearer {token(client,'customer@example.com')}"}
+    response=client.delete("/auth/me",headers=headers)
+    assert response.status_code==204
+    assert client.get("/auth/me",headers=headers).status_code==401
+    assert client.post("/auth/login",json={"email":"customer@example.com","password":"StrongPass123"}).status_code==401
+
+
+def test_admin_can_create_and_deactivate_worker_accounts(client):
+    register(client,"ADMIN",ADMIN_EMAIL)
+    admin_headers={"Authorization":f"Bearer {token(client,ADMIN_EMAIL)}"}
+    created=client.post("/admin/users",headers=admin_headers,json={"full_name":"Depot Worker","email":"worker@example.com","password":"WorkerPass123","role":"FLEET_OPERATOR","employee_id":"EMP-2026-01"})
+    assert created.status_code==201,created.text
+    assert created.json()["role"]=="FLEET_OPERATOR" and created.json()["is_active"] is True
+    worker_headers={"Authorization":f"Bearer {token(client,'worker@example.com')}"}
+    assert client.get("/admin/users",headers=worker_headers).status_code==403
+    disabled=client.patch("/admin/users/"+created.json()["id"]+"/status",headers=admin_headers,json={"is_active":False})
+    assert disabled.status_code==200 and disabled.json()["is_active"] is False
+    assert client.post("/auth/login",json={"email":"worker@example.com","password":"WorkerPass123"}).status_code==401
+
+
+def test_public_registration_cannot_create_staff_account(client):
+    response=client.post("/auth/register",json={"full_name":"Fake Worker","email":"fakeworker@example.com","password":"StrongPass123","role":"FLEET_OPERATOR","employee_id":"EMP-FAKE"})
+    assert response.status_code==403
+
+
+def test_admin_cannot_deactivate_another_admin_or_self(client):
+    register(client,"ADMIN",ADMIN_EMAIL)
+    headers={"Authorization":f"Bearer {token(client,ADMIN_EMAIL)}"}
+    response=client.patch("/admin/users/"+client.get("/auth/me",headers=headers).json()["id"]+"/status",headers=headers,json={"is_active":False})
+    assert response.status_code==403

@@ -26,6 +26,7 @@
         <a class="nav-link" href="#reservations"><span class="nav-icon">▤</span> Reservations</a>
         <a class="nav-link" href="#maintenance"><span class="nav-icon">⚙</span> Maintenance</a>
         <a class="nav-link admin-only" id="admin-nav-link" href="#admin-tools" hidden><span class="nav-icon">⌘</span> Admin tools</a>
+        <a class="nav-link customer-only" id="account-settings-link" href="#account-settings" hidden><span class="nav-icon">◎</span> Account settings</a>
       </nav>
 
       <div class="sidebar-bottom">
@@ -164,6 +165,7 @@
           <button class="admin-action" id="admin-add-station" type="button"><strong>＋ Add a charging station</strong><span>Add a new station to the fleet network.</span></button>
         </div>
       </section>
+      <section class="admin-tools admin-only" id="admin-users-panel" hidden><div class="panel-heading"><div><h2>Account management</h2><p>Create customer and worker accounts, review access and deactivate accounts.</p></div><button class="primary-button" id="admin-create-user-button" type="button">+ Add account</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>NAME</th><th>EMAIL</th><th>ROLE</th><th>EMPLOYEE ID</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="admin-users-table"><tr><td colspan="6" class="table-message">Loading accounts…</td></tr></tbody></table></div></section>
       <section class="admin-tools admin-only" id="admin-dashboard" hidden><div class="panel-heading"><div><h2>Operations dashboard</h2><p>Live fleet, reservation, maintenance and charging-station overview.</p></div></div><div id="admin-analytics"></div></section>
       <section class="module-section" id="reservations">
         <div class="module-title"><div><p class="eyebrow">BOOKING MANAGEMENT</p><h2>Reservations</h2><p>Book an available vehicle and track reservation details.</p></div></div>
@@ -201,6 +203,7 @@
         </article>
       </section>
 
+      <section class="panel module-panel customer-only" id="account-settings" hidden><div class="panel-heading"><div><h2>Account settings</h2><p>Close your customer account and remove your personal account details.</p></div></div><div class="account-danger-zone"><div><strong>Delete customer account</strong><p>Your account will be deactivated and personal details anonymised. Future reservations will be cancelled. Past booking and maintenance records remain for operational history.</p></div><button class="danger-button" id="delete-account-button" type="button">Delete my account</button></div></section>
       <footer class="footer">
         <span>© <span id="year"></span> GridPulse</span>
         <span>Electric fleet management, made simple.</span>
@@ -236,6 +239,8 @@
       <p class="form-error" id="register-error" role="alert"></p><button class="primary-button full-width" type="submit">Create account</button>
     </form>
   </dialog>
+
+  <dialog class="login-dialog" id="admin-user-dialog"><form id="admin-user-form"><div class="dialog-heading"><div><p class="eyebrow">ACCOUNT MANAGEMENT</p><h2>Create account</h2></div><button class="close-button" type="button" data-close="admin-user-dialog">×</button></div><p class="dialog-description">Create a customer or a fleet worker account. Workers can register vehicles and charging stations.</p><label class="field-label" for="admin-user-role">Account type</label><select class="form-input" id="admin-user-role" required><option value="FLEET_OPERATOR">Fleet operator / worker</option><option value="CUSTOMER">Customer</option></select><label class="field-label" for="admin-user-name">Full name</label><input class="form-input" id="admin-user-name" required minlength="2" maxlength="120"><label class="field-label" for="admin-user-email">Email address</label><input class="form-input" id="admin-user-email" type="email" required><div id="admin-employee-field"><label class="field-label" for="admin-user-employee-id">Employee ID</label><input class="form-input" id="admin-user-employee-id" maxlength="80"></div><div id="admin-license-field" hidden><label class="field-label" for="admin-user-license">Driving licence number</label><input class="form-input" id="admin-user-license" maxlength="80"></div><label class="field-label" for="admin-user-password">Initial password</label><input class="form-input" id="admin-user-password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"><p class="form-error" id="admin-user-error" role="alert"></p><button class="primary-button full-width" type="submit">Create account</button></form></dialog>
 
   <dialog class="login-dialog" id="vehicle-dialog">
     <form id="vehicle-form">

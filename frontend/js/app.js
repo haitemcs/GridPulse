@@ -28,6 +28,7 @@ var elements = {
   vehicleDialog: document.getElementById("vehicle-dialog"),
   stationDialog: document.getElementById("station-dialog"),
   editVehicleDialog: document.getElementById("edit-vehicle-dialog"),
+  adminUserDialog: document.getElementById("admin-user-dialog"),
   reservationForm: document.getElementById("reservation-form"),
   reservationTable: document.getElementById("reservation-table"),
   maintenanceForm: document.getElementById("maintenance-form"),
@@ -141,6 +142,8 @@ function renderAccount() {
   document.getElementById("maintenance-create-panel").hidden = !currentUser;
   document.getElementById("my-reservations-panel").hidden = !currentUser;
   document.getElementById("my-maintenance-panel").hidden = !currentUser;
+  document.getElementById("account-settings").hidden = !currentUser || currentUser.role !== "CUSTOMER";
+  document.getElementById("account-settings-link").hidden = !currentUser || currentUser.role !== "CUSTOMER";
   var adminLink = document.getElementById("admin-nav-link");
   if (adminLink) adminLink.hidden = !isAdmin();
 }
@@ -210,6 +213,7 @@ async function loadDashboard() {
     renderStationMap();
     await populateModuleVehicleOptions();
     await loadUserModules();
+    if (isAdmin()) await loadAdminUsers();
     renderAdminAnalytics();
     setConnection(true);
   } catch (error) {
@@ -260,6 +264,8 @@ async function refreshAvailableVehicles(){
     button.disabled=!available.length;note.textContent=available.length+" genuinely available vehicle"+(available.length===1?"":"s")+" for this period.";
   }catch(error){if(id!==availabilityRequest)return;s.innerHTML='<option value="">Availability check failed</option>';button.disabled=true;note.textContent=error.message;}
 }
+
+async function loadAdminUsers(){var body=document.getElementById("admin-users-table");try{var users=await apiRequest("/admin/users");body.innerHTML=users.length?users.map(function(u){var active=u.is_active;var canManage=u.role!=="ADMIN";return '<tr><td>'+escapeHTML(u.full_name)+'</td><td>'+escapeHTML(u.email)+'</td><td>'+formatStatus(u.role)+'</td><td>'+escapeHTML(u.employee_id||"—")+'</td><td><span class="status '+(active?"completed":"cancelled")+'">'+(active?"Active":"Inactive")+'</span></td><td>'+(canManage?'<button class="table-action" type="button" data-account-id="'+escapeHTML(u.id)+'" data-account-active="'+String(active)+'">'+(active?"Deactivate":"Reactivate")+'</button>':"Protected")+'</td></tr>';}).join(""):'<tr><td colspan="6" class="table-message">No accounts found.</td></tr>';}catch(error){body.innerHTML='<tr><td colspan="6" class="table-message">'+escapeHTML(error.message)+'</td></tr>';}}
 
 async function loadUserModules() {
   if (!currentUser) {
@@ -733,6 +739,11 @@ document.getElementById("open-register").addEventListener("click", function () {
 document.getElementById("register-form").addEventListener("submit", registerCustomer);
 elements.loginForm.addEventListener("submit", signIn);
 document.getElementById("vehicle-form").addEventListener("submit", createVehicle);
+document.getElementById("admin-create-user-button").addEventListener("click",function(){showMessage(document.getElementById("admin-user-error"),"");document.getElementById("admin-user-form").reset();updateAdminUserFields();openDialog(elements.adminUserDialog);});
+document.getElementById("admin-user-role").addEventListener("change",updateAdminUserFields);
+document.getElementById("admin-user-form").addEventListener("submit",createAdminUser);
+document.getElementById("admin-users-table").addEventListener("click",function(event){var button=event.target.closest("[data-account-id]");if(button)changeManagedAccount(button);});
+document.getElementById("delete-account-button").addEventListener("click",deleteCustomerAccount);
 document.getElementById("station-form").addEventListener("submit", createStation);
 document.getElementById("edit-vehicle-form").addEventListener("submit", updateVehicle);
 elements.reservationForm.addEventListener("submit", createReservation);
@@ -770,6 +781,11 @@ document.querySelectorAll("[data-close]").forEach(function (button) {
     document.getElementById(button.getAttribute("data-close")).close();
   });
 });
+
+async function createAdminUser(event){event.preventDefault();var button=event.submitter;button.disabled=true;showMessage(document.getElementById("admin-user-error"),"");var role=document.getElementById("admin-user-role").value;var payload={full_name:document.getElementById("admin-user-name").value.trim(),email:document.getElementById("admin-user-email").value.trim(),password:document.getElementById("admin-user-password").value,role:role};if(role==="FLEET_OPERATOR")payload.employee_id=document.getElementById("admin-user-employee-id").value.trim();else payload.license_number=document.getElementById("admin-user-license").value.trim();try{await apiRequest("/admin/users",{method:"POST",body:JSON.stringify(payload)});document.getElementById("admin-user-form").reset();updateAdminUserFields();elements.adminUserDialog.close();await loadAdminUsers();}catch(error){showMessage(document.getElementById("admin-user-error"),error.message);}finally{button.disabled=false;}}
+function updateAdminUserFields(){var customer=document.getElementById("admin-user-role").value==="CUSTOMER";document.getElementById("admin-license-field").hidden=!customer;document.getElementById("admin-employee-field").hidden=customer;document.getElementById("admin-user-license").required=customer;document.getElementById("admin-user-employee-id").required=!customer;}
+async function changeManagedAccount(button){var id=button.getAttribute("data-account-id"),active=button.getAttribute("data-account-active")==="true";button.disabled=true;try{await apiRequest("/admin/users/"+encodeURIComponent(id)+"/status",{method:"PATCH",body:JSON.stringify({is_active:!active})});await loadAdminUsers();}catch(error){alert(error.message);button.disabled=false;}}
+async function deleteCustomerAccount(){var ok=window.confirm("Delete your customer account? Your personal details will be anonymised, future reservations cancelled, and you will be signed out. This cannot be undone.");if(!ok)return;var button=document.getElementById("delete-account-button");button.disabled=true;try{await apiRequest("/auth/me",{method:"DELETE"});localStorage.removeItem("gridpulse_token");currentUser=null;renderAccount();await loadDashboard();alert("Your account has been deleted and your personal details anonymised.");}catch(error){alert(error.message);button.disabled=false;}}
 
 function signOut() {
   localStorage.removeItem("gridpulse_token");

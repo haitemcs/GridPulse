@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.models import MaintenanceRequest, MaintenanceStatus, Reservation, ReservationStatus, User, UserRole, Vehicle, VehicleState
 from app.repositories import SqlAlchemyRepositories
-from app.schemas import ReservationCreate, UserRegister, VehicleCreate
+from app.schemas import AdminUserCreate, ReservationCreate, UserRegister, VehicleCreate
 from app.security import hash_password
 
 
@@ -65,6 +65,17 @@ class ReservationService:
 class AccountService:
     def __init__(self, repositories: SqlAlchemyRepositories):
         self.repositories = repositories
+
+    def create_by_admin(self, data: AdminUserCreate) -> User:
+        email = str(data.email).lower()
+        if self.repositories.get_user_by_email(email):
+            raise HTTPException(status_code=409, detail="Email is already registered")
+        user = User(full_name=data.full_name.strip(), email=email, password_hash=hash_password(data.password), role=data.role, is_active=True, license_number=data.license_number if data.role == UserRole.CUSTOMER else None, employee_id=data.employee_id if data.role == UserRole.FLEET_OPERATOR else None)
+        try:
+            return self.repositories.add_user(user)
+        except IntegrityError:
+            self.repositories.rollback()
+            raise HTTPException(status_code=409, detail="Email, licence or employee ID is already in use")
 
     def register(self, data: UserRegister) -> User:
         # Public self-registration is customer-only. Staff accounts are provisioned privately.

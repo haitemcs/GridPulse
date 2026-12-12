@@ -31,6 +31,40 @@ class UserResponse(BaseModel):
     full_name: str
     email: EmailStr
     role: UserRole
+    is_active: bool
+
+
+class AdminUserCreate(BaseModel):
+    full_name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    role: UserRole
+    license_number: str | None = Field(default=None, max_length=80)
+    employee_id: str | None = Field(default=None, max_length=80)
+
+    @model_validator(mode="after")
+    def validate_account_fields(self):
+        if self.role == UserRole.ADMIN:
+            raise ValueError("Additional administrator accounts cannot be created here")
+        if self.role == UserRole.CUSTOMER and not self.license_number:
+            raise ValueError("A driving licence number is required for customer accounts")
+        if self.role == UserRole.FLEET_OPERATOR and not self.employee_id:
+            raise ValueError("An employee ID is required for fleet operator accounts")
+        return self
+
+
+class AdminUserStatusUpdate(BaseModel):
+    is_active: bool
+
+
+class AdminUserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    full_name: str
+    email: EmailStr
+    role: UserRole
+    employee_id: str | None
+    is_active: bool
 
 
 class StationCreate(BaseModel):

@@ -49,8 +49,12 @@ def create_tables():
 
     Base.metadata.create_all(bind=engine)
 
-    # Lightweight SQLite migration for databases created before station mapping.
+    # Lightweight migrations for existing databases.
     if DATABASE_URL.startswith("sqlite"):
+        user_columns = {column["name"] for column in inspect(engine).get_columns("users")}
+        if "is_active" not in user_columns:
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE users ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT 1"))
         columns = {column["name"] for column in inspect(engine).get_columns("stations")}
         with engine.begin() as connection:
             if "latitude" not in columns:
@@ -68,6 +72,10 @@ def create_tables():
             if "charging_power_kw" not in columns:
                 connection.execute(text("ALTER TABLE stations ADD COLUMN charging_power_kw FLOAT NOT NULL DEFAULT 150"))
     else:
+        user_columns = {column["name"] for column in inspect(engine).get_columns("users")}
+        if "is_active" not in user_columns:
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE users ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT TRUE"))
         columns = {column["name"] for column in inspect(engine).get_columns("stations")}
         migrations = {"status": "ALTER TABLE stations ADD COLUMN status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE'", "charger_count": "ALTER TABLE stations ADD COLUMN charger_count INTEGER NOT NULL DEFAULT 8", "available_chargers": "ALTER TABLE stations ADD COLUMN available_chargers INTEGER NOT NULL DEFAULT 8", "charging_power_kw": "ALTER TABLE stations ADD COLUMN charging_power_kw DOUBLE PRECISION NOT NULL DEFAULT 150"}
         with engine.begin() as connection:
