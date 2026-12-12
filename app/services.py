@@ -2,7 +2,16 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.models import MaintenanceRequest, MaintenanceStatus, Reservation, ReservationStatus, User, UserRole, Vehicle, VehicleState
+from app.models import (
+    MaintenanceRequest,
+    MaintenanceStatus,
+    Reservation,
+    ReservationStatus,
+    User,
+    UserRole,
+    Vehicle,
+    VehicleState,
+)
 from app.repositories import SqlAlchemyRepositories
 from app.schemas import AdminUserCreate, ReservationCreate, UserRegister, VehicleCreate
 from app.security import hash_password
@@ -22,7 +31,22 @@ class ReservationService:
             raise HTTPException(status_code=409, detail="Vehicle is not eligible for reservation")
         if not vehicle.station.is_active or vehicle.station.status != "ACTIVE":
             raise HTTPException(status_code=409, detail="The vehicle's charging station is not active")
-        active_maintenance = self.repositories.db.scalar(select(MaintenanceRequest.id).where(MaintenanceRequest.vehicle_id == vehicle.id, MaintenanceRequest.status.in_((MaintenanceStatus.OPEN, MaintenanceStatus.SCHEDULED, MaintenanceStatus.IN_PROGRESS))).limit(1))
+        # A vehicle with an unfinished maintenance request cannot be reserved.
+        active_maintenance_query = (
+            select(MaintenanceRequest.id)
+            .where(
+                MaintenanceRequest.vehicle_id == vehicle.id,
+                MaintenanceRequest.status.in_(
+                    (
+                        MaintenanceStatus.OPEN,
+                        MaintenanceStatus.SCHEDULED,
+                        MaintenanceStatus.IN_PROGRESS,
+                    )
+                ),
+            )
+            .limit(1)
+        )
+        active_maintenance = self.repositories.db.scalar(active_maintenance_query)
         if active_maintenance:
             raise HTTPException(status_code=409, detail="Vehicle is unavailable because it has an active maintenance request")
 
@@ -70,7 +94,21 @@ class AccountService:
         email = str(data.email).lower()
         if self.repositories.get_user_by_email(email):
             raise HTTPException(status_code=409, detail="Email is already registered")
-        user = User(full_name=data.full_name.strip(), email=email, password_hash=hash_password(data.password), role=data.role, is_active=True, license_number=data.license_number if data.role == UserRole.CUSTOMER else None, employee_id=data.employee_id if data.role == UserRole.FLEET_OPERATOR else None)
+        # Save only the identifier that belongs to the selected account role.
+        license_number = data.license_number if data.role == UserRole.CUSTOMER else None
+        employee_id = (
+            data.employee_id if data.role == UserRole.FLEET_OPERATOR else None
+        )
+
+        user = User(
+            full_name=data.full_name.strip(),
+            email=email,
+            password_hash=hash_password(data.password),
+            role=data.role,
+            is_active=True,
+            license_number=license_number,
+            employee_id=employee_id,
+        )
         try:
             return self.repositories.add_user(user)
         except IntegrityError:
