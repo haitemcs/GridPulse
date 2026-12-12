@@ -145,14 +145,12 @@ function renderAccount() {
   document.getElementById("my-reservations-panel").hidden = !currentUser;
   document.getElementById("my-maintenance-panel").hidden = !currentUser;
   document.getElementById("account-settings").hidden = !currentUser || currentUser.role !== "CUSTOMER";
-  document.getElementById("account-settings-link").hidden = !currentUser || currentUser.role !== "CUSTOMER";
   var adminLink = document.getElementById("admin-nav-link");
   if (adminLink) adminLink.hidden = !isAdmin();
-  var profileLink = document.getElementById("profile-nav-link");
-  if (profileLink) profileLink.hidden = !signedIn;
   var profilePage = document.getElementById("my-profile");
   if (profilePage) profilePage.hidden = !signedIn;
   if (signedIn) renderProfile();
+  showPage(currentPage);
 }
 
 function renderVehicles() {
@@ -1101,6 +1099,83 @@ async function updateVehicle(event) {
   }
 }
 
+
+ // Navigation between independent workspace pages.
+var currentPage = "overview";
+
+function showPage(pageName) {
+  var allowedPages = ["overview", "fleet", "reservations", "maintenance", "admin", "profile"];
+  if (allowedPages.indexOf(pageName) === -1) pageName = "overview";
+  if (pageName === "admin" && !isAdmin()) pageName = "overview";
+  if (pageName === "profile" && !currentUser) {
+    openLogin();
+    pageName = "overview";
+  }
+
+  currentPage = pageName;
+  var pageSections = {
+    overview: [".page-heading", "#admin-banner", ".stats-grid", ".map-panel"],
+    fleet: ["#fleet-workspace"],
+    reservations: ["#reservations"],
+    maintenance: ["#maintenance"],
+    admin: ["#admin-tools", "#admin-users-panel", "#admin-dashboard"],
+    profile: ["#my-profile", "#account-settings"]
+  };
+  var allSections = [
+    ".page-heading", "#admin-banner", ".stats-grid", ".map-panel",
+    "#fleet-workspace", "#reservations", "#maintenance",
+    "#admin-tools", "#admin-users-panel", "#admin-dashboard",
+    "#my-profile", "#account-settings"
+  ];
+
+  allSections.forEach(function (selector) {
+    document.querySelectorAll(selector).forEach(function (section) {
+      section.hidden = true;
+    });
+  });
+
+  pageSections[pageName].forEach(function (selector) {
+    document.querySelectorAll(selector).forEach(function (section) {
+      if (!section.classList.contains("admin-only") || isAdmin()) {
+        section.hidden = false;
+      }
+    });
+  });
+
+  document.querySelectorAll(".navigation .nav-link").forEach(function (link) {
+    link.classList.toggle("active", link.getAttribute("href") === "#" + pageName);
+  });
+
+  var titles = {
+    overview: "Overview", fleet: "Fleet", reservations: "Reservations",
+    maintenance: "Maintenance", admin: "Admin", profile: "My profile"
+  };
+  document.querySelector(".breadcrumb").innerHTML =
+    "Workspace <span>/</span> " + titles[pageName];
+
+  if (window.location.hash !== "#" + pageName) {
+    history.pushState(null, "", "#" + pageName);
+  }
+  if (pageName === "overview" && stationMap) stationMap.invalidateSize();
+  window.scrollTo(0, 0);
+}
+
+document.querySelectorAll(".navigation .nav-link").forEach(function (link) {
+  link.addEventListener("click", function (event) {
+    event.preventDefault();
+    showPage(link.getAttribute("href").slice(1));
+  });
+});
+
+document.querySelector(".brand").addEventListener("click", function (event) {
+  event.preventDefault();
+  showPage("overview");
+});
+
+window.addEventListener("popstate", function () {
+  showPage(window.location.hash.slice(1) || "overview");
+});
+
 var today = new Date();
 document.getElementById("today-label").textContent = new Intl.DateTimeFormat("en", {
   weekday: "long", month: "long", day: "numeric", year: "numeric"
@@ -1112,7 +1187,7 @@ elements.search.addEventListener("input", renderVehicles);
 elements.filter.addEventListener("change", renderVehicles);
 document.getElementById("login-button-top").addEventListener("click", openLogin);
 elements.accountButton.addEventListener("click", function () {
-  if (currentUser) signOut();
+  if (currentUser) showPage("profile");
   else openLogin();
 });
 elements.logoutButton.addEventListener("click", signOut);
