@@ -22,12 +22,10 @@
       <div class="sidebar-label">WORKSPACE</div>
       <nav class="navigation" aria-label="Main navigation">
         <a class="nav-link active" href="#overview"><span class="nav-icon">▦</span> Overview</a>
-        <a class="nav-link" href="#vehicles"><span class="nav-icon">▣</span> Fleet</a>
+        <a class="nav-link" href="#fleet"><span class="nav-icon">▣</span> Fleet</a>
         <a class="nav-link" href="#reservations"><span class="nav-icon">▤</span> Reservations</a>
-        <a class="nav-link" href="#my-profile" id="profile-nav-link" hidden><span class="nav-icon">◎</span> My profile</a>
         <a class="nav-link" href="#maintenance"><span class="nav-icon">⚙</span> Maintenance</a>
-        <a class="nav-link admin-only" id="admin-nav-link" href="#admin-tools" hidden><span class="nav-icon">⌘</span> Admin tools</a>
-        <a class="nav-link customer-only" id="account-settings-link" href="#account-settings" hidden><span class="nav-icon">◎</span> Account settings</a>
+        <a class="nav-link admin-only" id="admin-nav-link" href="#admin" hidden><span class="nav-icon">⌘</span> Admin</a>
       </nav>
 
       <div class="sidebar-bottom">
@@ -104,7 +102,7 @@
         <div class="map-footnote" id="map-footnote">Loading station locations…</div>
       </section>
 
-      <section class="content-grid">
+      <section class="content-grid" id="fleet-workspace">
         <article class="panel fleet-panel" id="vehicles">
           <div class="panel-heading">
             <div>
