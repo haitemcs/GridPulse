@@ -252,27 +252,157 @@ function shortId(value) {
   return value ? value.slice(0, 8) : "—";
 }
 
+// Set a default one-hour booking period, rounded to the next 15 minutes.
 function setDefaultReservationPeriod() {
-  var a=document.getElementById("reservation-start"),b=document.getElementById("reservation-end");if(a.value&&b.value)return;
-  var start=new Date(Date.now()+3600000);start.setMinutes(Math.ceil(start.getMinutes()/15)*15,0,0);var end=new Date(start.getTime()+3600000);
-  a.value=toLocalDateTime(start.toISOString());b.value=toLocalDateTime(end.toISOString());
-}
-async function populateModuleVehicleOptions(){
-  document.getElementById("maintenance-vehicle").innerHTML=vehicles.map(function(v){return '<option value="'+escapeHTML(v.id)+'">'+escapeHTML(v.model)+' — '+escapeHTML(v.plate_number)+'</option>';}).join("")||'<option value="">No vehicles registered</option>';
-  setDefaultReservationPeriod();await refreshAvailableVehicles();document.querySelector("#maintenance-form button[type='submit']").disabled=!vehicles.length;
-}
-async function refreshAvailableVehicles(){
-  var a=document.getElementById("reservation-start").value,b=document.getElementById("reservation-end").value,s=document.getElementById("reservation-vehicle"),button=document.querySelector("#reservation-form button[type='submit']"),note=document.getElementById("availability-note"),id=++availabilityRequest;
-  if(!a||!b){s.innerHTML='<option value="">Choose a booking period first</option>';button.disabled=true;note.textContent="Choose start and end times to check availability.";return;}
-  var start=new Date(a),end=new Date(b);if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start<=new Date()||end<=start){s.innerHTML='<option value="">Choose a valid future period</option>';button.disabled=true;note.textContent="The start must be in the future and the end must be later.";return;}
-  s.innerHTML='<option value="">Checking availability…</option>';button.disabled=true;note.textContent="Checking reservations, maintenance and vehicle status…";
-  try{var available=await apiRequest("/vehicles/available?start_at="+encodeURIComponent(start.toISOString())+"&end_at="+encodeURIComponent(end.toISOString()));if(id!==availabilityRequest)return;
-    s.innerHTML=available.map(function(v){return '<option value="'+escapeHTML(v.id)+'">'+escapeHTML(v.model)+' — '+escapeHTML(v.plate_number)+' · '+Number(v.estimated_range_km).toLocaleString()+' km</option>';}).join("")||'<option value="">No vehicles available for this period</option>';
-    button.disabled=!available.length;note.textContent=available.length+" genuinely available vehicle"+(available.length===1?"":"s")+" for this period.";
-  }catch(error){if(id!==availabilityRequest)return;s.innerHTML='<option value="">Availability check failed</option>';button.disabled=true;note.textContent=error.message;}
+  var startInput = document.getElementById("reservation-start");
+  var endInput = document.getElementById("reservation-end");
+
+  // Keep the dates already selected by the user.
+  if (startInput.value && endInput.value) return;
+
+  var start = new Date(Date.now() + 3600000);
+  start.setMinutes(Math.ceil(start.getMinutes() / 15) * 15, 0, 0);
+
+  var end = new Date(start.getTime() + 3600000);
+
+  startInput.value = toLocalDateTime(start.toISOString());
+  endInput.value = toLocalDateTime(end.toISOString());
 }
 
-async function loadAdminUsers(){var body=document.getElementById("admin-users-table");try{var users=await apiRequest("/admin/users");body.innerHTML=users.length?users.map(function(u){var active=u.is_active;var canManage=u.role!=="ADMIN";return '<tr><td>'+escapeHTML(u.full_name)+'</td><td>'+escapeHTML(u.email)+'</td><td>'+formatStatus(u.role)+'</td><td>'+escapeHTML(u.employee_id||"—")+'</td><td><span class="status '+(active?"completed":"cancelled")+'">'+(active?"Active":"Inactive")+'</span></td><td>'+(canManage?'<button class="table-action" type="button" data-account-id="'+escapeHTML(u.id)+'" data-account-active="'+String(active)+'">'+(active?"Deactivate":"Reactivate")+'</button>':"Protected")+'</td></tr>';}).join(""):'<tr><td colspan="6" class="table-message">No accounts found.</td></tr>';}catch(error){body.innerHTML='<tr><td colspan="6" class="table-message">'+escapeHTML(error.message)+'</td></tr>';}}
+// Fill the vehicle list used by the maintenance form.
+async function populateModuleVehicleOptions() {
+  var vehicleSelect = document.getElementById("maintenance-vehicle");
+
+  vehicleSelect.innerHTML = vehicles.map(function (vehicle) {
+    return '<option value="' + escapeHTML(vehicle.id) + '">' +
+      escapeHTML(vehicle.model) + ' — ' +
+      escapeHTML(vehicle.plate_number) + '</option>';
+  }).join("") || '<option value="">No vehicles registered</option>';
+
+  setDefaultReservationPeriod();
+  await refreshAvailableVehicles();
+
+  var submitButton = document.querySelector(
+    "#maintenance-form button[type='submit']"
+  );
+  submitButton.disabled = !vehicles.length;
+}
+
+// Ask the backend which vehicles are free for the selected dates.
+async function refreshAvailableVehicles() {
+  var startValue = document.getElementById("reservation-start").value;
+  var endValue = document.getElementById("reservation-end").value;
+  var vehicleSelect = document.getElementById("reservation-vehicle");
+  var submitButton = document.querySelector(
+    "#reservation-form button[type='submit']"
+  );
+  var note = document.getElementById("availability-note");
+
+  // Each request gets an ID so an older response cannot replace a newer one.
+  var requestId = ++availabilityRequest;
+
+  if (!startValue || !endValue) {
+    vehicleSelect.innerHTML = '<option value="">Choose a booking period first</option>';
+    submitButton.disabled = true;
+    note.textContent = "Choose start and end times to check availability.";
+    return;
+  }
+
+  var start = new Date(startValue);
+  var end = new Date(endValue);
+  var invalidDates =
+    !Number.isFinite(start.getTime()) ||
+    !Number.isFinite(end.getTime()) ||
+    start <= new Date() ||
+    end <= start;
+
+  if (invalidDates) {
+    vehicleSelect.innerHTML = '<option value="">Choose a valid future period</option>';
+    submitButton.disabled = true;
+    note.textContent = "The start must be in the future and the end must be later.";
+    return;
+  }
+
+  vehicleSelect.innerHTML = '<option value="">Checking availability…</option>';
+  submitButton.disabled = true;
+  note.textContent = "Checking reservations, maintenance and vehicle status…";
+
+  try {
+    var url = "/vehicles/available?start_at=" +
+      encodeURIComponent(start.toISOString()) +
+      "&end_at=" + encodeURIComponent(end.toISOString());
+
+    var available = await apiRequest(url);
+
+    // Ignore this result if the user has already selected another period.
+    if (requestId !== availabilityRequest) return;
+
+    vehicleSelect.innerHTML = available.map(function (vehicle) {
+      return '<option value="' + escapeHTML(vehicle.id) + '">' +
+        escapeHTML(vehicle.model) + ' — ' +
+        escapeHTML(vehicle.plate_number) + ' · ' +
+        Number(vehicle.estimated_range_km).toLocaleString() + ' km</option>';
+    }).join("") || '<option value="">No vehicles available for this period</option>';
+
+    submitButton.disabled = !available.length;
+    note.textContent = available.length +
+      " genuinely available vehicle" +
+      (available.length === 1 ? "" : "s") +
+      " for this period.";
+  } catch (error) {
+    if (requestId !== availabilityRequest) return;
+
+    vehicleSelect.innerHTML = '<option value="">Availability check failed</option>';
+    submitButton.disabled = true;
+    note.textContent = error.message;
+  }
+}
+
+// Load all accounts for the administrator's account-management table.
+async function loadAdminUsers() {
+  var tableBody = document.getElementById("admin-users-table");
+
+  try {
+    var users = await apiRequest("/admin/users");
+
+    if (!users.length) {
+      tableBody.innerHTML =
+        '<tr><td colspan="6" class="table-message">No accounts found.</td></tr>';
+      return;
+    }
+
+    tableBody.innerHTML = users.map(function (user) {
+      var active = user.is_active;
+      var canManage = user.role !== "ADMIN";
+      var statusClassName = active ? "completed" : "cancelled";
+      var statusText = active ? "Active" : "Inactive";
+      var actionButton = "Protected";
+
+      if (canManage) {
+        var actionText = active ? "Deactivate" : "Reactivate";
+        actionButton =
+          '<button class="table-action" type="button" ' +
+          'data-account-id="' + escapeHTML(user.id) + '" ' +
+          'data-account-active="' + String(active) + '">' +
+          actionText + '</button>';
+      }
+
+      return '<tr>' +
+        '<td>' + escapeHTML(user.full_name) + '</td>' +
+        '<td>' + escapeHTML(user.email) + '</td>' +
+        '<td>' + formatStatus(user.role) + '</td>' +
+        '<td>' + escapeHTML(user.employee_id || "—") + '</td>' +
+        '<td><span class="status ' + statusClassName + '">' +
+        statusText + '</span></td>' +
+        '<td>' + actionButton + '</td>' +
+        '</tr>';
+    }).join("");
+  } catch (error) {
+    tableBody.innerHTML =
+      '<tr><td colspan="6" class="table-message">' +
+      escapeHTML(error.message) + '</td></tr>';
+  }
+}
 
 async function loadUserModules() {
   if (!currentUser) {
@@ -377,7 +507,102 @@ function renderReservations() {
   }
 }
 
-function renderAdminAnalytics(){var panel=document.getElementById("admin-analytics");if(!panel||!isAdmin())return;var count={CONFIRMED:0,ACTIVE:0,COMPLETED:0,CANCELLED:0};reservations.forEach(function(x){if(count[x.status]!==undefined)count[x.status]++;});var open=maintenanceRequests.filter(function(x){return ["OPEN","SCHEDULED","IN_PROGRESS"].includes(x.status);}).length;var urgent=maintenanceRequests.filter(function(x){return ["HIGH","URGENT"].includes(x.priority)&&["OPEN","SCHEDULED","IN_PROGRESS"].includes(x.status);}).length;var active=stations.filter(function(x){return (x.status||(x.is_active?"ACTIVE":"OUT_OF_SERVICE"))==="ACTIVE";}).length;var usage={};reservations.forEach(function(x){usage[x.vehicle_model]=(usage[x.vehicle_model]||0)+1;});var top=Object.keys(usage).sort(function(a,b){return usage[b]-usage[a];}).slice(0,5);panel.innerHTML='<div class="analytics-grid"><article class="analytics-card"><span>Fleet vehicles</span><strong>'+vehicles.length+'</strong><small>'+vehicles.filter(function(x){return x.state==="AVAILABLE";}).length+' currently marked available</small></article><article class="analytics-card"><span>Reservations</span><strong>'+reservations.length+'</strong><small>'+count.CONFIRMED+' confirmed · '+count.ACTIVE+' active · '+count.COMPLETED+' completed · '+count.CANCELLED+' cancelled</small></article><article class="analytics-card"><span>Maintenance</span><strong>'+open+'</strong><small>'+urgent+' high/urgent open reports</small></article><article class="analytics-card"><span>Charging stations</span><strong>'+stations.length+'</strong><small>'+active+' active · '+stations.reduce(function(n,x){return n+Number(x.available_chargers||0);},0)+' charging points available</small></article></div><div class="analytics-usage"><strong>Most reserved vehicles</strong>'+(top.length?'<ol>'+top.map(function(x){return '<li>'+escapeHTML(x)+'<span>'+usage[x]+' bookings</span></li>';}).join("")+'</ol>':'<p>No reservation activity yet.</p>')+'</div>';}
+// Calculate and display the main fleet statistics for administrators.
+function renderAdminAnalytics() {
+  var panel = document.getElementById("admin-analytics");
+
+  if (!panel || !isAdmin()) return;
+
+  // Count reservations by status.
+  var count = {
+    CONFIRMED: 0,
+    ACTIVE: 0,
+    COMPLETED: 0,
+    CANCELLED: 0
+  };
+
+  reservations.forEach(function (reservation) {
+    if (count[reservation.status] !== undefined) {
+      count[reservation.status]++;
+    }
+  });
+
+  // Count open and urgent maintenance reports.
+  var openStatuses = ["OPEN", "SCHEDULED", "IN_PROGRESS"];
+  var openMaintenance = maintenanceRequests.filter(function (request) {
+    return openStatuses.includes(request.status);
+  }).length;
+
+  var urgentMaintenance = maintenanceRequests.filter(function (request) {
+    var urgent = ["HIGH", "URGENT"].includes(request.priority);
+    return urgent && openStatuses.includes(request.status);
+  }).length;
+
+  // Count stations that are currently active.
+  var activeStations = stations.filter(function (station) {
+    var status = station.status ||
+      (station.is_active ? "ACTIVE" : "OUT_OF_SERVICE");
+    return status === "ACTIVE";
+  }).length;
+
+  // Count how many reservations each vehicle model has.
+  var vehicleUsage = {};
+
+  reservations.forEach(function (reservation) {
+    var model = reservation.vehicle_model;
+    vehicleUsage[model] = (vehicleUsage[model] || 0) + 1;
+  });
+
+  var mostReserved = Object.keys(vehicleUsage)
+    .sort(function (first, second) {
+      return vehicleUsage[second] - vehicleUsage[first];
+    })
+    .slice(0, 5);
+
+  var availableVehicles = vehicles.filter(function (vehicle) {
+    return vehicle.state === "AVAILABLE";
+  }).length;
+
+  var availableChargers = stations.reduce(function (total, station) {
+    return total + Number(station.available_chargers || 0);
+  }, 0);
+
+  // Build the same dashboard cards with the calculated values.
+  var cards =
+    '<div class="analytics-grid">' +
+      '<article class="analytics-card">' +
+        '<span>Fleet vehicles</span><strong>' + vehicles.length + '</strong>' +
+        '<small>' + availableVehicles + ' currently marked available</small>' +
+      '</article>' +
+      '<article class="analytics-card">' +
+        '<span>Reservations</span><strong>' + reservations.length + '</strong>' +
+        '<small>' + count.CONFIRMED + ' confirmed · ' + count.ACTIVE +
+        ' active · ' + count.COMPLETED + ' completed · ' +
+        count.CANCELLED + ' cancelled</small>' +
+      '</article>' +
+      '<article class="analytics-card">' +
+        '<span>Maintenance</span><strong>' + openMaintenance + '</strong>' +
+        '<small>' + urgentMaintenance + ' high/urgent open reports</small>' +
+      '</article>' +
+      '<article class="analytics-card">' +
+        '<span>Charging stations</span><strong>' + stations.length + '</strong>' +
+        '<small>' + activeStations + ' active · ' + availableChargers +
+        ' charging points available</small>' +
+      '</article>' +
+    '</div>';
+
+  var usageList = mostReserved.length
+    ? '<ol>' + mostReserved.map(function (model) {
+        return '<li>' + escapeHTML(model) +
+          '<span>' + vehicleUsage[model] + ' bookings</span></li>';
+      }).join("") + '</ol>'
+    : '<p>No reservation activity yet.</p>';
+
+  panel.innerHTML = cards +
+    '<div class="analytics-usage">' +
+      '<strong>Most reserved vehicles</strong>' + usageList +
+    '</div>';
+}
 
 function renderMaintenance() {
   var head = document.getElementById("maintenance-head");
@@ -794,16 +1019,56 @@ document.getElementById("open-register").addEventListener("click", function () {
 document.getElementById("register-form").addEventListener("submit", registerCustomer);
 elements.loginForm.addEventListener("submit", signIn);
 document.getElementById("vehicle-form").addEventListener("submit", createVehicle);
-document.getElementById("admin-create-user-button").addEventListener("click",function(){showMessage(document.getElementById("admin-user-error"),"");document.getElementById("admin-user-form").reset();updateAdminUserFields();openDialog(elements.adminUserDialog);});
+// Open the form used by administrators to create customer and staff accounts.
+document.getElementById("admin-create-user-button").addEventListener("click", function () {
+  showMessage(document.getElementById("admin-user-error"), "");
+  document.getElementById("admin-user-form").reset();
+  updateAdminUserFields();
+  openDialog(elements.adminUserDialog);
+});
 document.getElementById("admin-user-role").addEventListener("change",updateAdminUserFields);
 document.getElementById("admin-user-form").addEventListener("submit",createAdminUser);
-document.getElementById("admin-users-table").addEventListener("click",function(event){var button=event.target.closest("[data-account-id]");if(button)changeManagedAccount(button);});
+document.getElementById("admin-users-table").addEventListener("click", function (event) {
+  var button = event.target.closest("[data-account-id]");
+
+  if (button) {
+    changeManagedAccount(button);
+  }
+});
 document.getElementById("delete-account-button").addEventListener("click",deleteCustomerAccount);
 document.getElementById("station-form").addEventListener("submit", createStation);
 document.getElementById("edit-vehicle-form").addEventListener("submit", updateVehicle);
 elements.reservationForm.addEventListener("submit", createReservation);
-document.getElementById("reservation-start").addEventListener("change",refreshAvailableVehicles);document.getElementById("reservation-end").addEventListener("change",refreshAvailableVehicles);
-elements.reservationTable.addEventListener("click",async function(event){var button=event.target.closest("[data-cancel-reservation]");if(!button||!currentUser||currentUser.role!=="CUSTOMER")return;button.disabled=true;try{await apiRequest("/reservations/"+encodeURIComponent(button.getAttribute("data-cancel-reservation"))+"/cancel",{method:"POST"});await loadDashboard();}catch(error){alert(error.message);button.disabled=false;}});
+// Recheck vehicle availability whenever the customer changes the booking period.
+document.getElementById("reservation-start").addEventListener(
+  "change",
+  refreshAvailableVehicles
+);
+document.getElementById("reservation-end").addEventListener(
+  "change",
+  refreshAvailableVehicles
+);
+// Let a customer cancel one of their future reservations.
+elements.reservationTable.addEventListener("click", async function (event) {
+  var button = event.target.closest("[data-cancel-reservation]");
+
+  if (!button || !currentUser || currentUser.role !== "CUSTOMER") {
+    return;
+  }
+
+  button.disabled = true;
+
+  try {
+    var reservationId = button.getAttribute("data-cancel-reservation");
+    var url = "/reservations/" + encodeURIComponent(reservationId) + "/cancel";
+
+    await apiRequest(url, { method: "POST" });
+    await loadDashboard();
+  } catch (error) {
+    alert(error.message);
+    button.disabled = false;
+  }
+});
 elements.maintenanceForm.addEventListener("submit", createMaintenance);
 elements.maintenanceTable.addEventListener("click", function (event) {
   var button = event.target.closest("[data-save-maintenance]");
@@ -837,11 +1102,111 @@ document.querySelectorAll("[data-close]").forEach(function (button) {
   });
 });
 
-async function createAdminUser(event){event.preventDefault();var button=event.submitter;button.disabled=true;showMessage(document.getElementById("admin-user-error"),"");var role=document.getElementById("admin-user-role").value;var payload={full_name:document.getElementById("admin-user-name").value.trim(),email:document.getElementById("admin-user-email").value.trim(),password:document.getElementById("admin-user-password").value,role:role};if(role==="FLEET_OPERATOR")payload.employee_id=document.getElementById("admin-user-employee-id").value.trim();else payload.license_number=document.getElementById("admin-user-license").value.trim();try{await apiRequest("/admin/users",{method:"POST",body:JSON.stringify(payload)});document.getElementById("admin-user-form").reset();updateAdminUserFields();elements.adminUserDialog.close();await loadAdminUsers();}catch(error){showMessage(document.getElementById("admin-user-error"),error.message);}finally{button.disabled=false;}}
-function updateAdminUserFields(){var customer=document.getElementById("admin-user-role").value==="CUSTOMER";document.getElementById("admin-license-field").hidden=!customer;document.getElementById("admin-employee-field").hidden=customer;document.getElementById("admin-user-license").required=customer;document.getElementById("admin-user-employee-id").required=!customer;}
-async function changeManagedAccount(button){var id=button.getAttribute("data-account-id"),active=button.getAttribute("data-account-active")==="true";button.disabled=true;try{await apiRequest("/admin/users/"+encodeURIComponent(id)+"/status",{method:"PATCH",body:JSON.stringify({is_active:!active})});await loadAdminUsers();}catch(error){alert(error.message);button.disabled=false;}}
-async function deleteCustomerAccount(){var ok=window.confirm("Delete your customer account? Your personal details will be anonymised, future reservations cancelled, and you will be signed out. This cannot be undone.");if(!ok)return;var button=document.getElementById("delete-account-button");button.disabled=true;try{await apiRequest("/auth/me",{method:"DELETE"});localStorage.removeItem("gridpulse_token");currentUser=null;renderAccount();await loadDashboard();alert("Your account has been deleted and your personal details anonymised.");}catch(error){alert(error.message);button.disabled=false;}}
+// Submit the administrator's new account form.
+async function createAdminUser(event) {
+  event.preventDefault();
 
+  var button = event.submitter;
+  var role = document.getElementById("admin-user-role").value;
+  var errorMessage = document.getElementById("admin-user-error");
+
+  button.disabled = true;
+  showMessage(errorMessage, "");
+
+  // Every account needs these fields.
+  var payload = {
+    full_name: document.getElementById("admin-user-name").value.trim(),
+    email: document.getElementById("admin-user-email").value.trim(),
+    password: document.getElementById("admin-user-password").value,
+    role: role
+  };
+
+  // Customers use a driving licence; fleet operators use an employee ID.
+  if (role === "FLEET_OPERATOR") {
+    payload.employee_id = document.getElementById("admin-user-employee-id").value.trim();
+  } else {
+    payload.license_number = document.getElementById("admin-user-license").value.trim();
+  }
+
+  try {
+    await apiRequest("/admin/users", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+
+    document.getElementById("admin-user-form").reset();
+    updateAdminUserFields();
+    elements.adminUserDialog.close();
+    await loadAdminUsers();
+  } catch (error) {
+    showMessage(errorMessage, error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// Show the correct extra field for the selected account role.
+function updateAdminUserFields() {
+  var customer = document.getElementById("admin-user-role").value === "CUSTOMER";
+
+  document.getElementById("admin-license-field").hidden = !customer;
+  document.getElementById("admin-employee-field").hidden = customer;
+
+  document.getElementById("admin-user-license").required = customer;
+  document.getElementById("admin-user-employee-id").required = !customer;
+}
+
+// Activate or deactivate a non-administrator account.
+async function changeManagedAccount(button) {
+  var userId = button.getAttribute("data-account-id");
+  var isActive = button.getAttribute("data-account-active") === "true";
+
+  button.disabled = true;
+
+  try {
+    var url = "/admin/users/" + encodeURIComponent(userId) + "/status";
+
+    await apiRequest(url, {
+      method: "PATCH",
+      body: JSON.stringify({ is_active: !isActive })
+    });
+
+    await loadAdminUsers();
+  } catch (error) {
+    alert(error.message);
+    button.disabled = false;
+  }
+}
+
+// Delete the signed-in customer's account after asking for confirmation.
+async function deleteCustomerAccount() {
+  var confirmed = window.confirm(
+    "Delete your customer account? Your personal details will be anonymised, " +
+    "future reservations cancelled, and you will be signed out. " +
+    "This cannot be undone."
+  );
+
+  if (!confirmed) return;
+
+  var button = document.getElementById("delete-account-button");
+  button.disabled = true;
+
+  try {
+    await apiRequest("/auth/me", { method: "DELETE" });
+
+    localStorage.removeItem("gridpulse_token");
+    currentUser = null;
+    renderAccount();
+
+    await loadDashboard();
+    alert("Your account has been deleted and your personal details anonymised.");
+  } catch (error) {
+    alert(error.message);
+    button.disabled = false;
+  }
+}
+
+// Sign out and return the interface to the guest view.
 function signOut() {
   localStorage.removeItem("gridpulse_token");
   currentUser = null;
