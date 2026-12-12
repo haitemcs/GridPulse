@@ -150,6 +150,7 @@ function renderAccount() {
   var profilePage = document.getElementById("my-profile");
   if (profilePage) profilePage.hidden = !signedIn;
   if (signedIn) renderProfile();
+  if (!signedIn && currentPage === "profile") currentPage = "overview";
   showPage(currentPage);
 }
 
@@ -1101,7 +1102,7 @@ async function updateVehicle(event) {
 
 
  // Navigation between independent workspace pages.
-var currentPage = "overview";
+var currentPage = window.location.hash.slice(1) || "overview";
 
 function showPage(pageName) {
   var allowedPages = ["overview", "fleet", "reservations", "maintenance", "admin", "profile"];
@@ -1175,6 +1176,15 @@ document.querySelector(".brand").addEventListener("click", function (event) {
 window.addEventListener("popstate", function () {
   showPage(window.location.hash.slice(1) || "overview");
 });
+
+document.querySelectorAll(".profile-page a[href='#reservations'], .profile-page a[href='#maintenance']").forEach(function (link) {
+  link.addEventListener("click", function (event) {
+    event.preventDefault();
+    showPage(link.getAttribute("href").slice(1));
+  });
+});
+
+
 
 var today = new Date();
 document.getElementById("today-label").textContent = new Intl.DateTimeFormat("en", {
