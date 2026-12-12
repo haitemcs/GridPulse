@@ -1,107 +1,71 @@
+"""Password hashing and JWT access tokens.
+
+Passwords are hashed with PBKDF2-HMAC-SHA256. Access tokens are standard
+JSON Web Tokens signed with HS256 using the PyJWT library.
+"""
 import base64
 import hashlib
 import hmac
 import os
-import time
+from datetime import datetime, timedelta, timezone
 
+import jwt
 from fastapi import HTTPException, status
 
-# In production, set SECRET_KEY in the environment.
-SECRET_KEY = os.getenv(
-    "SECRET_KEY",
-    "development-only-change-this-secret",
-)
+# The signing key must come from the environment. There is deliberately no
+# default, so a deployment without SECRET_KEY fails at startup instead of
+# signing tokens with a value that is published in the repository.
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY must be set in the environment")
+
+TOKEN_ALGORITHM = "HS256"
+TOKEN_LIFETIME = timedelta(hours=12)
+PBKDF2_ITERATIONS = 310_000
 
 
 # Store a salted password hash, never the original password.
 def hash_password(password: str) -> str:
     salt = os.urandom(16)
-    password_bytes = password.encode()
-
-    password_hash = hashlib.pbkdf2_hmac(
-        "sha256",
-        password_bytes,
-        salt,
-        310_000,
-    )
-
-    saved_value = salt + password_hash
-    return base64.b64encode(saved_value).decode()
+    password_hash = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ITERATIONS)
+    return base64.b64encode(salt + password_hash).decode()
 
 
+# Recompute the hash with the stored salt and compare in constant time.
 def verify_password(password: str, encoded: str) -> bool:
     try:
         saved_value = base64.b64decode(encoded.encode())
         salt = saved_value[:16]
         expected_hash = saved_value[16:]
-
-        password_bytes = password.encode()
-        actual_hash = hashlib.pbkdf2_hmac(
-            "sha256",
-            password_bytes,
-            salt,
-            310_000,
-        )
-
+        actual_hash = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ITERATIONS)
         return hmac.compare_digest(actual_hash, expected_hash)
-
     except (ValueError, TypeError):
         return False
 
 
-# Create a signed token that expires after 12 hours.
+# Create a signed token for one user. "sub" holds the user ID and "exp" the expiry time.
+# JWT payloads are signed, not encrypted, so never put secrets in them.
 def create_access_token(user_id: str) -> str:
-    expiration_time = int(time.time()) + 60 * 60 * 12
-    payload_text = f"{user_id}:{expiration_time}"
-
-    payload = base64.urlsafe_b64encode(
-        payload_text.encode()
-    ).decode().rstrip("=")
-
-    signature = hmac.new(
-        SECRET_KEY.encode(),
-        payload.encode(),
-        hashlib.sha256,
-    ).digest()
-
-    encoded_signature = base64.urlsafe_b64encode(
-        signature
-    ).decode().rstrip("=")
-
-    return f"{payload}.{encoded_signature}"
+    payload = {
+        "sub": user_id,
+        "exp": datetime.now(timezone.utc) + TOKEN_LIFETIME,
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=TOKEN_ALGORITHM)
 
 
-# Verify the token signature and expiry, then return its user ID.
+# Verify the signature and expiry, then return the user ID. Any failure becomes a 401.
 def read_access_token(token: str) -> str:
     try:
-        payload, encoded_signature = token.split(".", 1)
-
-        signature_padding = "=" * (-len(encoded_signature) % 4)
-        signature_text = encoded_signature + signature_padding
-        signature = base64.urlsafe_b64decode(signature_text)
-
-        expected_signature = hmac.new(
-            SECRET_KEY.encode(),
-            payload.encode(),
-            hashlib.sha256,
-        ).digest()
-
-        if not hmac.compare_digest(signature, expected_signature):
-            raise ValueError
-
-        payload_padding = "=" * (-len(payload) % 4)
-        payload_text = payload + payload_padding
-        decoded_payload = base64.urlsafe_b64decode(payload_text).decode()
-
-        user_id, expiration_time = decoded_payload.rsplit(":", 1)
-
-        if int(expiration_time) < int(time.time()):
-            raise ValueError
-
-        return user_id
-
-    except (ValueError, TypeError, UnicodeDecodeError):
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[TOKEN_ALGORITHM],
+            options={"require": ["exp", "sub"]},
+        )
+    except jwt.PyJWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired access token",
         )
+    return payload["sub"]

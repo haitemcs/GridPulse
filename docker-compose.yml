@@ -19,8 +19,8 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql+psycopg://gridpulse:${POSTGRES_PASSWORD:-gridpulse_dev}@db:5432/gridpulse
-      SECRET_KEY: ${SECRET_KEY:-local-development-only-change-this-secret}
-      GRIDPULSE_ADMIN_EMAIL: ${GRIDPULSE_ADMIN_EMAIL:-haitemamirat2006@gmail.com}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in your .env file}
+      GRIDPULSE_ADMIN_EMAIL: ${GRIDPULSE_ADMIN_EMAIL:?Set GRIDPULSE_ADMIN_EMAIL in your .env file}
     ports:
       - "8000:8000"
     depends_on:

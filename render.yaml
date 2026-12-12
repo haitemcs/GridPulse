@@ -5,7 +5,7 @@ services:
     plan: free
     branch: main
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
@@ -15,4 +15,4 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: GRIDPULSE_ADMIN_EMAIL
-        value: haitemamirat2006@gmail.com
+        sync: false
