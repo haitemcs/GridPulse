@@ -895,3 +895,9 @@ td:first-child {
 .profile-page .panel-heading{align-items:center}
 .profile-page .panel-heading .text-button{white-space:nowrap}
 @media(max-width:760px){.profile-stats-grid{grid-template-columns:1fr}.profile-identity{padding:18px}}
+
+
+/* Separate workspace pages. */
+.content-grid#fleet-workspace { margin-top: 0; }
+.navigation .nav-link { cursor: pointer; }
+.profile-page { margin-top: 0; }
