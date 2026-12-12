@@ -38,9 +38,13 @@ def main() -> None:
         missing = sorted(expected_tables - source_tables)
         raise SystemExit("Source database is missing tables: " + ", ".join(missing))
 
-    Base.metadata.create_all(bind=target_engine)
-
+    # The target schema must already exist, created by Alembic (`alembic upgrade head`).
+    # Creating tables here would bypass the migration history.
     target_inspector = inspect(target_engine)
+    missing_on_target = [t.name for t in Base.metadata.sorted_tables if not target_inspector.has_table(t.name)]
+    if missing_on_target:
+        raise SystemExit("Run `alembic upgrade head` on the target first. Missing tables: " + ", ".join(missing_on_target))
+
     for table in Base.metadata.sorted_tables:
         if target_inspector.has_table(table.name):
             with target_engine.connect() as connection:

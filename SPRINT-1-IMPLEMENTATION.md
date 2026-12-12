@@ -36,7 +36,7 @@ Charging optimization, maintenance tickets, billing, dynamic pricing, control-ce
 ## Follow-up hardening
 
 Before production use:
-- Replace the lightweight HMAC token implementation with a standards-based OAuth2/JWT solution.
+- Done: access tokens are standard JWTs (PyJWT, HS256).
 - Restrict fleet-operator account provisioning to an administrator or trusted invitation process.
 - Configure a strong secret key and production database credentials.
 - Add Alembic migrations and database-level reservation exclusion constraints.

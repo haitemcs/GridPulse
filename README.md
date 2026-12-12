@@ -34,6 +34,7 @@ The backend follows a layered **Model–View–Presenter (MVP)** / Passive View 
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
@@ -51,9 +52,19 @@ Health check: http://127.0.0.1:8000/health
 
 ### Run tests
 
+The app requires `SECRET_KEY` and `GRIDPULSE_ADMIN_EMAIL` to be set. The test suite sets placeholder values itself.
+
 ```bash
 pytest -q
 ```
+
+The concurrency test proves that the reservation lock stops double bookings. It runs only against PostgreSQL. SQLite skips it:
+
+```bash
+DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/gp_test pytest tests/test_postgres_concurrency.py -v
+```
+
+It sends 20 simultaneous booking requests for one vehicle and expects exactly one `201` and nineteen `409`s. The test drops and recreates the tables in the database it is given, so point it at an empty test database.
 
 ## API overview
 
@@ -75,8 +86,10 @@ pytest -q
 
 - Charging optimization, maintenance tickets, billing, control-centre dashboards and a production frontend are future backlog items, not claimed as implemented.
 - The reservation service locks the vehicle row before checking overlapping reservations. This serializes competing reservation attempts for the same vehicle on PostgreSQL.
-- The included HMAC bearer-token implementation is a lightweight project baseline. Configure a strong `SECRET_KEY` and replace it with a standards-based OAuth2/JWT provider before production deployment.
-- Database schema creation is automatic for this student-project increment. Use Alembic migrations before evolving a production database.
+- Access tokens are standard JWTs (HS256, via PyJWT) that expire after 12 hours. `SECRET_KEY` has no default and must be set. Tokens issued before this change are no longer valid, so users must log in again.
+- Only fleet operators and administrators can open maintenance requests. A request takes the vehicle out of service and blocks bookings, so customers cannot report problems directly. If you want customer reports, they need a triage step that does not block bookings first.
+- `GRIDPULSE_ADMIN_EMAIL` has no default. The administrator is the account with that email and the admin role.
+- Schema changes are applied with Alembic (`alembic upgrade head`). The app does not create or alter tables at startup.
 
 ## Hosted PostgreSQL and server deployment
 
@@ -100,7 +113,21 @@ The application automatically converts standard `postgres://` and `postgresql://
 
 ### Database schema
 
-The SQL DDL for all current tables is in `database/schema.sql`. The SQLAlchemy models in `app/models.py` are the application's runtime model definitions. On startup, SQLAlchemy creates any missing tables. The SQL file is for inspecting or manually creating the schema in an empty database; do not run it after the tables already exist.
+The SQLAlchemy models in `app/models.py` define the schema. Alembic migrations in `migrations/versions/` create and change it. Run `alembic upgrade head` before starting the app against any database. The app does not create tables at startup. `database/schema.sql` is a reference copy of the DDL and is not used by the app.
+
+To check that the database matches the models, run `alembic check`. It reports any difference.
+
+#### Existing hosted database (one-time)
+
+The Neon database was created before migrations existed. After confirming it matches the models with `alembic check`, mark it as up to date without re-running the schema:
+
+```powershell
+$env:DATABASE_URL = "YOUR_NEON_CONNECTION_STRING"
+alembic check
+alembic stamp head
+```
+
+Only run `alembic stamp head` if `alembic check` reports no changes.
 
 ### Move existing local SQLite data to Neon
 
@@ -111,13 +138,14 @@ cd E:\\GridPulse
 git pull origin feature/sprint-1-backend
 .venv\\Scripts\\Activate.ps1
 
-# Ensure the latest local SQLite schema is created and updated.
+# Apply migrations to the local SQLite file.
 Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
-python -c "from app.db import create_tables; create_tables()"
+alembic upgrade head
 
-# Set the Neon connection string and copy the local records.
+# Set the Neon connection string, apply migrations there, and copy the local records.
 $env:SOURCE_DATABASE_URL = "sqlite:///./gridpulse.db"
 $env:DATABASE_URL = "PASTE_YOUR_NEON_CONNECTION_STRING"
+alembic upgrade head
 python scripts/migrate_sqlite_to_postgres.py
 ```
 

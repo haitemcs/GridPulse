@@ -1,3 +1,8 @@
+import os
+
+os.environ.setdefault("SECRET_KEY", "test-secret-key-for-pytest-only")
+os.environ.setdefault("GRIDPULSE_ADMIN_EMAIL", "admin@example.com")
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
