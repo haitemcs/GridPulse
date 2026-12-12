@@ -238,7 +238,10 @@ def cancel_reservation(
             detail="You cannot cancel another customer's reservation"
         )
 
-    if reservation.status != ReservationStatus.CONFIRMED or reservation.start_at <= datetime.now(timezone.utc):
+    reservation_start = reservation.start_at
+    if reservation_start.tzinfo is None:
+        reservation_start = reservation_start.replace(tzinfo=timezone.utc)
+    if reservation.status != ReservationStatus.CONFIRMED or reservation_start <= datetime.now(timezone.utc):
         raise HTTPException(status_code=409, detail="Only future confirmed reservations can be cancelled")
 
     reservation.status = ReservationStatus.CANCELLED
