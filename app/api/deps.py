@@ -8,13 +8,16 @@ from app.config import ADMIN_EMAIL
 from app.repositories import SqlAlchemyRepositories
 from app.security import read_access_token
 
+# Read the access token from the Authorization: Bearer header.
 bearer = HTTPBearer(auto_error=False)
 
 
+# Give each API request a repository connected to its database session.
 def get_repositories(db: Session = Depends(get_db)):
     return SqlAlchemyRepositories(db)
 
 
+# Find the signed-in user and reject missing, invalid or inactive accounts.
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer),
     repositories: SqlAlchemyRepositories = Depends(get_repositories)
@@ -31,6 +34,7 @@ def get_current_user(
     return user
 
 
+# Build a dependency that allows only one specific account role.
 def require_role(role: UserRole):
     def check_user_role(user: User = Depends(get_current_user)):
         if user.role != role:
