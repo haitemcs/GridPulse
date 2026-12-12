@@ -453,31 +453,95 @@ function renderProfile() {
   document.getElementById("profile-page-role").textContent = String(currentUser.role || "USER").replace(/_/g, " ");
   document.getElementById("profile-page-avatar").textContent = (currentUser.full_name || "GP").split(/\s+/).map(function (part) { return part[0]; }).join("").slice(0, 2).toUpperCase();
 
+  // Group reservations by vehicle to build the user's vehicle history.
   var usedVehicles = {};
-  profileReservations.forEach(function (item) {
-    var vehicle = vehicles.find(function (v) { return v.id === item.vehicle_id; }) || {};
-    var key = item.vehicle_id;
-    if (!usedVehicles[key]) usedVehicles[key] = { model: vehicle.model || item.vehicle_model || "Vehicle", plate: vehicle.plate_number || item.plate_number || "—", count: 0, last: item.start_at };
-    usedVehicles[key].count += 1;
-    if (new Date(item.start_at) > new Date(usedVehicles[key].last)) usedVehicles[key].last = item.start_at;
+
+  profileReservations.forEach(function (reservation) {
+    var vehicle = vehicles.find(function (item) {
+      return item.id === reservation.vehicle_id;
+    }) || {};
+
+    var vehicleId = reservation.vehicle_id;
+
+    if (!usedVehicles[vehicleId]) {
+      usedVehicles[vehicleId] = {
+        model: vehicle.model || reservation.vehicle_model || "Vehicle",
+        plate: vehicle.plate_number || reservation.plate_number || "—",
+        count: 0,
+        last: reservation.start_at
+      };
+    }
+
+    usedVehicles[vehicleId].count++;
+
+    // Keep the most recent reservation date for this vehicle.
+    if (new Date(reservation.start_at) > new Date(usedVehicles[vehicleId].last)) {
+      usedVehicles[vehicleId].last = reservation.start_at;
+    }
   });
-  var vehicleRows = Object.keys(usedVehicles).map(function (key) { return usedVehicles[key]; });
+
+  var vehicleRows = Object.keys(usedVehicles).map(function (vehicleId) {
+    return usedVehicles[vehicleId];
+  });
   document.getElementById("profile-reservation-count").textContent = profileReservations.length;
   document.getElementById("profile-vehicle-count").textContent = vehicleRows.length;
   document.getElementById("profile-maintenance-count").textContent = profileMaintenance.length;
 
-  document.getElementById("profile-vehicles-table").innerHTML = vehicleRows.length ? vehicleRows.map(function (v) {
-    return '<tr><td>' + escapeHTML(v.model) + '</td><td>' + escapeHTML(v.plate) + '</td><td>' + v.count + '</td><td>' + formatDateTime(v.last) + '</td></tr>';
-  }).join("") : '<tr><td colspan="4" class="table-message">No vehicle use is recorded yet. Vehicles you reserve will appear here.</td></tr>';
+  // Show every distinct vehicle in the user's reservation history.
+  document.getElementById("profile-vehicles-table").innerHTML =
+    vehicleRows.length
+      ? vehicleRows.map(function (vehicle) {
+          return '<tr>' +
+            '<td>' + escapeHTML(vehicle.model) + '</td>' +
+            '<td>' + escapeHTML(vehicle.plate) + '</td>' +
+            '<td>' + vehicle.count + '</td>' +
+            '<td>' + formatDateTime(vehicle.last) + '</td>' +
+            '</tr>';
+        }).join("")
+      : '<tr><td colspan="4" class="table-message">' +
+        'No vehicle use is recorded yet. Vehicles you reserve will appear here.' +
+        '</td></tr>';
 
-  document.getElementById("profile-reservations-table").innerHTML = profileReservations.length ? profileReservations.map(function (item) {
-    var vehicle = vehicles.find(function (v) { return v.id === item.vehicle_id; }) || {};
-    return '<tr><td>' + escapeHTML(vehicle.model || item.vehicle_model || "Vehicle") + '</td><td>' + escapeHTML(vehicle.plate_number || item.plate_number || "—") + '</td><td>' + formatDateTime(item.start_at) + '</td><td>' + formatDateTime(item.end_at) + '</td><td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td></tr>';
-  }).join("") : '<tr><td colspan="5" class="table-message">No reservations found for this account.</td></tr>';
+  // Show the customer's complete reservation history.
+  document.getElementById("profile-reservations-table").innerHTML =
+    profileReservations.length
+      ? profileReservations.map(function (reservation) {
+          var vehicle = vehicles.find(function (item) {
+            return item.id === reservation.vehicle_id;
+          }) || {};
 
-  document.getElementById("profile-maintenance-table").innerHTML = profileMaintenance.length ? profileMaintenance.map(function (item) {
-    return '<tr><td>' + escapeHTML(item.vehicle_model || "Vehicle") + '<br><span class="muted-cell">' + escapeHTML(item.plate_number || "—") + '</span></td><td class="issue-cell">' + escapeHTML(item.description) + '</td><td>' + formatStatus(item.priority) + '</td><td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td><td>' + formatDateTime(item.created_at) + '</td></tr>';
-  }).join("") : '<tr><td colspan="5" class="table-message">You have not reported any maintenance issues.</td></tr>';
+          var model = vehicle.model || reservation.vehicle_model || "Vehicle";
+          var plate = vehicle.plate_number || reservation.plate_number || "—";
+
+          return '<tr>' +
+            '<td>' + escapeHTML(model) + '</td>' +
+            '<td>' + escapeHTML(plate) + '</td>' +
+            '<td>' + formatDateTime(reservation.start_at) + '</td>' +
+            '<td>' + formatDateTime(reservation.end_at) + '</td>' +
+            '<td><span class="status ' + statusClass(reservation.status) + '">' +
+            formatStatus(reservation.status) + '</span></td>' +
+            '</tr>';
+        }).join("")
+      : '<tr><td colspan="5" class="table-message">' +
+        'No reservations found for this account.</td></tr>';
+
+  // Show maintenance issues reported by this user.
+  document.getElementById("profile-maintenance-table").innerHTML =
+    profileMaintenance.length
+      ? profileMaintenance.map(function (request) {
+          return '<tr>' +
+            '<td>' + escapeHTML(request.vehicle_model || "Vehicle") +
+            '<br><span class="muted-cell">' +
+            escapeHTML(request.plate_number || "—") + '</span></td>' +
+            '<td class="issue-cell">' + escapeHTML(request.description) + '</td>' +
+            '<td>' + formatStatus(request.priority) + '</td>' +
+            '<td><span class="status ' + statusClass(request.status) + '">' +
+            formatStatus(request.status) + '</span></td>' +
+            '<td>' + formatDateTime(request.created_at) + '</td>' +
+            '</tr>';
+        }).join("")
+      : '<tr><td colspan="5" class="table-message">' +
+        'You have not reported any maintenance issues.</td></tr>';
 }
 
 function renderReservations() {
@@ -876,8 +940,17 @@ function openStationDialog(station) {
   document.getElementById("station-name").value = station ? station.name : "";
   document.getElementById("station-location").value = station ? station.location : "";
   document.getElementById("station-virtual").checked = station ? Boolean(station.is_virtual) : true;
-  document.getElementById("station-status").value=station?(station.status||(station.is_active?"ACTIVE":"OUT_OF_SERVICE")):"ACTIVE";
-  document.getElementById("station-chargers").value=station?station.charger_count:8;document.getElementById("station-available-chargers").value=station?station.available_chargers:8;document.getElementById("station-power").value=station?station.charging_power_kw:150;
+  var stationStatus = station
+    ? (station.status || (station.is_active ? "ACTIVE" : "OUT_OF_SERVICE"))
+    : "ACTIVE";
+
+  document.getElementById("station-status").value = stationStatus;
+  document.getElementById("station-chargers").value =
+    station ? station.charger_count : 8;
+  document.getElementById("station-available-chargers").value =
+    station ? station.available_chargers : 8;
+  document.getElementById("station-power").value =
+    station ? station.charging_power_kw : 150;
   document.getElementById("station-submit").textContent = station ? "Save station" : "Create station";
   showMessage(document.getElementById("station-error"), "");
   document.getElementById("station-latitude").value = station && station.latitude != null ? station.latitude : "36.900000";
@@ -905,7 +978,12 @@ async function createStation(event) {
     latitude: Number(document.getElementById("station-latitude").value),
     longitude: Number(document.getElementById("station-longitude").value),
     is_virtual: document.getElementById("station-virtual").checked,
-    status:document.getElementById("station-status").value,charger_count:Number(document.getElementById("station-chargers").value),available_chargers:Number(document.getElementById("station-available-chargers").value),charging_power_kw:Number(document.getElementById("station-power").value)
+    status: document.getElementById("station-status").value,
+    charger_count: Number(document.getElementById("station-chargers").value),
+    available_chargers: Number(
+      document.getElementById("station-available-chargers").value
+    ),
+    charging_power_kw: Number(document.getElementById("station-power").value)
   };
   try {
     await apiRequest(editingStationId ? "/stations/" + encodeURIComponent(editingStationId) : "/stations", {
@@ -945,8 +1023,36 @@ function renderStationMap() {
       fillOpacity: 0.9,
       weight: 2
     }).addTo(stationMap);
-    var status=station.status||(station.is_active?"ACTIVE":"OUT_OF_SERVICE");
-    var popup='<div class="station-popup"><strong>'+escapeHTML(station.name)+'</strong><div class="muted-cell">Station ID: '+escapeHTML(station.id)+'</div><p>'+escapeHTML(station.location)+'</p><div><b>Status:</b> '+formatStatus(status)+'</div><div><b>Charging points:</b> '+Number(station.available_chargers||0)+' available / '+Number(station.charger_count||0)+' total</div><div><b>Power:</b> '+Number(station.charging_power_kw||0)+' kW</div><div><b>Coordinates:</b> '+Number(station.latitude).toFixed(5)+', '+Number(station.longitude).toFixed(5)+'</div><div>'+(station.is_virtual?'Virtual demonstration station':'Physical station')+'</div>'+(isAdmin()?'<button class="map-popup-edit" type="button" data-map-edit="'+escapeHTML(station.id)+'">Edit station</button>':'')+'</div>';marker.bindPopup(popup);
+    var status = station.status ||
+      (station.is_active ? "ACTIVE" : "OUT_OF_SERVICE");
+
+    // Build the information shown when a user clicks a station marker.
+    var popup =
+      '<div class="station-popup">' +
+        '<strong>' + escapeHTML(station.name) + '</strong>' +
+        '<div class="muted-cell">Station ID: ' + escapeHTML(station.id) + '</div>' +
+        '<p>' + escapeHTML(station.location) + '</p>' +
+        '<div><b>Status:</b> ' + formatStatus(status) + '</div>' +
+        '<div><b>Charging points:</b> ' +
+          Number(station.available_chargers || 0) + ' available / ' +
+          Number(station.charger_count || 0) + ' total</div>' +
+        '<div><b>Power:</b> ' +
+          Number(station.charging_power_kw || 0) + ' kW</div>' +
+        '<div><b>Coordinates:</b> ' +
+          Number(station.latitude).toFixed(5) + ', ' +
+          Number(station.longitude).toFixed(5) + '</div>' +
+        '<div>' +
+          (station.is_virtual
+            ? 'Virtual demonstration station'
+            : 'Physical station') +
+        '</div>' +
+        (isAdmin()
+          ? '<button class="map-popup-edit" type="button" data-map-edit="' +
+            escapeHTML(station.id) + '">Edit station</button>'
+          : '') +
+      '</div>';
+
+    marker.bindPopup(popup);
   });
   if (located.length) {
     var bounds = L.latLngBounds(located.map(function (station) { return [station.latitude, station.longitude]; }));
