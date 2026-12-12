@@ -40,7 +40,7 @@ from app.schemas import (
     VehicleUpdate,
 )
 from app.security import create_access_token, hash_password, verify_password
-from app.services import AccountService, FleetService
+from app.services import AccountService, FleetService, ReservationService
 
 router = APIRouter()
 
@@ -83,47 +83,8 @@ def delete_my_account(
     customer: User = Depends(require_role(UserRole.CUSTOMER)),
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
 ):
-    now = datetime.now(timezone.utc)
-
-    # Do not close an account while the customer is using a vehicle.
-    active_booking_query = (
-        select(Reservation.id)
-        .where(
-            Reservation.customer_id == customer.id,
-            Reservation.status.in_(
-                (ReservationStatus.ACTIVE, ReservationStatus.CONFIRMED)
-            ),
-            Reservation.start_at <= now,
-            Reservation.end_at > now,
-        )
-        .limit(1)
-    )
-    active_booking = repositories.db.scalar(active_booking_query)
-
-    if active_booking:
-        raise HTTPException(
-            status_code=409,
-            detail="You cannot close your account while a reservation is currently active. Contact the fleet administrator first.",
-        )
-
-    # Cancel future bookings before anonymising the customer account.
-    future_bookings_query = (
-        select(Reservation)
-        .where(
-            Reservation.customer_id == customer.id,
-            Reservation.status == ReservationStatus.CONFIRMED,
-            Reservation.start_at > now,
-        )
-    )
-    future_bookings = repositories.db.scalars(future_bookings_query).all()
-    for booking in future_bookings:
-        booking.status = ReservationStatus.CANCELLED
-    customer.full_name = "Deleted customer"
-    customer.email = f"deleted+{customer.id}@accounts.gridpulse.invalid"
-    customer.password_hash = hash_password(str(uuid4()))
-    customer.license_number = None
-    customer.is_active = False
-    repositories.commit()
+    # The account rules live in AccountService.delete_customer.
+    AccountService(repositories).delete_customer(customer)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
 
@@ -274,24 +235,12 @@ def create_reservation(
     return presenter.create_reservation(data, customer)
 
 
-def complete_expired_reservations(repositories: SqlAlchemyRepositories) -> None:
-    now = datetime.now(timezone.utc)
-    expired = repositories.db.scalars(select(Reservation).where(
-        Reservation.status.in_((ReservationStatus.CONFIRMED, ReservationStatus.ACTIVE)),
-        Reservation.end_at <= now,
-    )).all()
-    if expired:
-        for reservation in expired:
-            reservation.status = ReservationStatus.COMPLETED
-        repositories.commit()
-
-
 @router.get("/reservations/me", response_model=list[ReservationResponse], tags=["Reservations"])
 def my_reservations(
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
     user: User = Depends(get_current_user)
 ):
-    complete_expired_reservations(repositories)
+    ReservationService(repositories).complete_expired()
     return repositories.list_for_customer(user.id)
 
 
@@ -301,29 +250,8 @@ def cancel_reservation(
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
     customer: User = Depends(require_role(UserRole.CUSTOMER))
 ):
-    reservation = repositories.get_reservation(reservation_id)
-
-    if reservation is None:
-        raise HTTPException(status_code=404, detail="Reservation not found")
-
-    if reservation.customer_id != customer.id:
-        raise HTTPException(
-            status_code=403,
-            detail="You cannot cancel another customer's reservation"
-        )
-
-    reservation_start = reservation.start_at
-    if reservation_start.tzinfo is None:
-        reservation_start = reservation_start.replace(tzinfo=timezone.utc)
-    if reservation.status != ReservationStatus.CONFIRMED or reservation_start <= datetime.now(timezone.utc):
-        raise HTTPException(status_code=409, detail="Only future confirmed reservations can be cancelled")
-
-    reservation.status = ReservationStatus.CANCELLED
-    repositories.commit()
-    repositories.db.refresh(reservation)
-
-    return reservation
-
+    # The rules (ownership, timing, status) live in ReservationService.cancel.
+    return ReservationService(repositories).cancel(reservation_id, customer)
 
 
 def maintenance_response(request: MaintenanceRequest) -> dict:
@@ -384,7 +312,7 @@ def admin_reservations(
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
     admin: User = Depends(require_admin),
 ):
-    complete_expired_reservations(repositories)
+    ReservationService(repositories).complete_expired()
     records = []
     for reservation in repositories.list_all_reservations():
         records.append({

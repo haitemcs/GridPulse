@@ -1,3 +1,10 @@
+"""Business rules for accounts, fleet and reservations.
+
+Routes call these classes. The rules are enforced here, not in the HTTP layer.
+"""
+from datetime import datetime, timezone
+from uuid import uuid4
+
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -86,9 +93,94 @@ class ReservationService:
             )
 
 
+    # Mark confirmed or active bookings whose end time has passed as COMPLETED.
+    def complete_expired(self) -> None:
+        now = datetime.now(timezone.utc)
+        expired = self.repositories.db.scalars(select(Reservation).where(
+            Reservation.status.in_((ReservationStatus.CONFIRMED, ReservationStatus.ACTIVE)),
+            Reservation.end_at <= now,
+        )).all()
+        if expired:
+            for reservation in expired:
+                reservation.status = ReservationStatus.COMPLETED
+            self.repositories.commit()
+
+    # Cancel a customer's own future confirmed booking. Ownership and timing are checked here,
+    # not in the route, so every caller gets the same rules.
+    def cancel(self, reservation_id: str, customer: User) -> Reservation:
+        reservation = self.repositories.get_reservation(reservation_id)
+
+        if reservation is None:
+            raise HTTPException(status_code=404, detail="Reservation not found")
+
+        if reservation.customer_id != customer.id:
+            raise HTTPException(
+                status_code=403,
+                detail="You cannot cancel another customer's reservation"
+            )
+
+        # SQLite can return naive datetimes. Treat them as UTC before comparing.
+        reservation_start = reservation.start_at
+        if reservation_start.tzinfo is None:
+            reservation_start = reservation_start.replace(tzinfo=timezone.utc)
+        if reservation.status != ReservationStatus.CONFIRMED or reservation_start <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=409, detail="Only future confirmed reservations can be cancelled")
+
+        reservation.status = ReservationStatus.CANCELLED
+        self.repositories.commit()
+        self.repositories.db.refresh(reservation)
+        return reservation
+
+
 class AccountService:
     def __init__(self, repositories: SqlAlchemyRepositories):
         self.repositories = repositories
+
+    # Close a customer account. Blocked while a booking is in progress. Future bookings are
+    # cancelled, and the personal details are replaced so the record no longer identifies the person.
+    def delete_customer(self, customer: User) -> None:
+        now = datetime.now(timezone.utc)
+
+        active_booking_query = (
+            select(Reservation.id)
+            .where(
+                Reservation.customer_id == customer.id,
+                Reservation.status.in_(
+                    (ReservationStatus.ACTIVE, ReservationStatus.CONFIRMED)
+                ),
+                Reservation.start_at <= now,
+                Reservation.end_at > now,
+            )
+            .limit(1)
+        )
+        active_booking = self.repositories.db.scalar(active_booking_query)
+
+        if active_booking:
+            raise HTTPException(
+                status_code=409,
+                detail="You cannot close your account while a reservation is currently active. Contact the fleet administrator first.",
+            )
+
+        # Cancel future bookings before anonymising the customer account.
+        future_bookings_query = (
+            select(Reservation)
+            .where(
+                Reservation.customer_id == customer.id,
+                Reservation.status == ReservationStatus.CONFIRMED,
+                Reservation.start_at > now,
+            )
+        )
+        future_bookings = self.repositories.db.scalars(future_bookings_query).all()
+        for booking in future_bookings:
+            booking.status = ReservationStatus.CANCELLED
+
+        # Random password hash so the old password can never be used again.
+        customer.full_name = "Deleted customer"
+        customer.email = f"deleted+{customer.id}@accounts.gridpulse.invalid"
+        customer.password_hash = hash_password(str(uuid4()))
+        customer.license_number = None
+        customer.is_active = False
+        self.repositories.commit()
 
     def create_by_admin(self, data: AdminUserCreate) -> User:
         email = str(data.email).lower()
