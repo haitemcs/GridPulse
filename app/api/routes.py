@@ -6,7 +6,16 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import get_current_user, get_repositories, require_admin, require_fleet_access, require_role
-from app.models import MaintenanceRequest, MaintenanceStatus, Reservation, ReservationStatus, Station, User, UserRole, VehicleState
+from app.models import (
+    MaintenanceRequest,
+    MaintenanceStatus,
+    Reservation,
+    ReservationStatus,
+    Station,
+    User,
+    UserRole,
+    VehicleState,
+)
 from app.presenters import ReservationPresenter
 from app.repositories import SqlAlchemyRepositories
 from app.schemas import (
@@ -69,12 +78,44 @@ def login(
 
 
 @router.delete("/auth/me", status_code=status.HTTP_204_NO_CONTENT, tags=["Authentication"])
-def delete_my_account(response: Response, customer: User = Depends(require_role(UserRole.CUSTOMER)), repositories: SqlAlchemyRepositories = Depends(get_repositories)):
+def delete_my_account(
+    response: Response,
+    customer: User = Depends(require_role(UserRole.CUSTOMER)),
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+):
     now = datetime.now(timezone.utc)
-    active_booking = repositories.db.scalar(select(Reservation.id).where(Reservation.customer_id == customer.id, Reservation.status.in_((ReservationStatus.ACTIVE, ReservationStatus.CONFIRMED)), Reservation.start_at <= now, Reservation.end_at > now).limit(1))
+
+    # Do not close an account while the customer is using a vehicle.
+    active_booking_query = (
+        select(Reservation.id)
+        .where(
+            Reservation.customer_id == customer.id,
+            Reservation.status.in_(
+                (ReservationStatus.ACTIVE, ReservationStatus.CONFIRMED)
+            ),
+            Reservation.start_at <= now,
+            Reservation.end_at > now,
+        )
+        .limit(1)
+    )
+    active_booking = repositories.db.scalar(active_booking_query)
+
     if active_booking:
-        raise HTTPException(status_code=409, detail="You cannot close your account while a reservation is currently active. Contact the fleet administrator first.")
-    future_bookings = repositories.db.scalars(select(Reservation).where(Reservation.customer_id == customer.id, Reservation.status == ReservationStatus.CONFIRMED, Reservation.start_at > now)).all()
+        raise HTTPException(
+            status_code=409,
+            detail="You cannot close your account while a reservation is currently active. Contact the fleet administrator first.",
+        )
+
+    # Cancel future bookings before anonymising the customer account.
+    future_bookings_query = (
+        select(Reservation)
+        .where(
+            Reservation.customer_id == customer.id,
+            Reservation.status == ReservationStatus.CONFIRMED,
+            Reservation.start_at > now,
+        )
+    )
+    future_bookings = repositories.db.scalars(future_bookings_query).all()
     for booking in future_bookings:
         booking.status = ReservationStatus.CANCELLED
     customer.full_name = "Deleted customer"
@@ -95,7 +136,11 @@ def list_vehicles(
 
 
 @router.get("/vehicles/available", response_model=list[VehicleResponse], tags=["Vehicles"])
-def available_vehicles(start_at: datetime = Query(...), end_at: datetime = Query(...), repositories: SqlAlchemyRepositories = Depends(get_repositories)):
+def available_vehicles(
+    start_at: datetime = Query(...),
+    end_at: datetime = Query(...),
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+):
     if start_at.tzinfo is None or end_at.tzinfo is None:
         raise HTTPException(status_code=422, detail="start_at and end_at must include a timezone")
     if start_at <= datetime.now(timezone.utc) or end_at <= start_at:
@@ -202,8 +247,14 @@ def update_station(
     changes = data.model_dump(exclude_unset=True)
     if "charger_count" in changes and "available_chargers" not in changes:
         changes["available_chargers"] = min(station.available_chargers, changes["charger_count"])
-    if changes.get("available_chargers", station.available_chargers) > changes.get("charger_count", station.charger_count):
-        raise HTTPException(status_code=422, detail="Available charging points cannot exceed total charging points")
+    total_chargers = changes.get("charger_count", station.charger_count)
+    available_chargers = changes.get("available_chargers", station.available_chargers)
+
+    if available_chargers > total_chargers:
+        raise HTTPException(
+            status_code=422,
+            detail="Available charging points cannot exceed total charging points",
+        )
     for key, value in changes.items():
         setattr(station, key, value)
     if "status" in changes:
@@ -294,17 +345,29 @@ def maintenance_response(request: MaintenanceRequest) -> dict:
 
 
 @router.get("/admin/users", response_model=list[AdminUserResponse], tags=["Admin"])
-def admin_list_users(admin: User = Depends(require_admin), repositories: SqlAlchemyRepositories = Depends(get_repositories)):
+def admin_list_users(
+    admin: User = Depends(require_admin),
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+):
     return repositories.list_users()
 
 
 @router.post("/admin/users", response_model=AdminUserResponse, status_code=201, tags=["Admin"])
-def admin_create_user(data: AdminUserCreate, admin: User = Depends(require_admin), repositories: SqlAlchemyRepositories = Depends(get_repositories)):
+def admin_create_user(
+    data: AdminUserCreate,
+    admin: User = Depends(require_admin),
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+):
     return AccountService(repositories).create_by_admin(data)
 
 
 @router.patch("/admin/users/{user_id}/status", response_model=AdminUserResponse, tags=["Admin"])
-def admin_update_user_status(user_id: str, data: AdminUserStatusUpdate, admin: User = Depends(require_admin), repositories: SqlAlchemyRepositories = Depends(get_repositories)):
+def admin_update_user_status(
+    user_id: str,
+    data: AdminUserStatusUpdate,
+    admin: User = Depends(require_admin),
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+):
     user = repositories.get_user(user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Account not found")
@@ -398,7 +461,17 @@ def update_maintenance_request(
     for key, value in changes.items():
         setattr(request, key, value)
     active_statuses = (MaintenanceStatus.OPEN, MaintenanceStatus.SCHEDULED, MaintenanceStatus.IN_PROGRESS)
-    other_active = repositories.db.scalar(select(MaintenanceRequest.id).where(MaintenanceRequest.vehicle_id == request.vehicle_id, MaintenanceRequest.id != request.id, MaintenanceRequest.status.in_(active_statuses)).limit(1))
+    # Check whether another open maintenance request still affects this vehicle.
+    other_active_query = (
+        select(MaintenanceRequest.id)
+        .where(
+            MaintenanceRequest.vehicle_id == request.vehicle_id,
+            MaintenanceRequest.id != request.id,
+            MaintenanceRequest.status.in_(active_statuses),
+        )
+        .limit(1)
+    )
+    other_active = repositories.db.scalar(other_active_query)
     if request.status in active_statuses and request.vehicle.state != VehicleState.OUT_OF_SERVICE:
         request.vehicle.state = VehicleState.MAINTENANCE
     elif not other_active and request.vehicle.state == VehicleState.MAINTENANCE:
