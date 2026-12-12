@@ -176,7 +176,7 @@ def main():
         print("GridPulse demonstration data is ready.")
         print("All generated stations and vehicles are DEMO records.")
         print(f"Administrator: {manager.email}")
-        print(f"Stations: {db.scalar(select(Station.id).count()) if False else len(list(db.scalars(select(Station))))}")
+        print(f"Stations: {len(list(db.scalars(select(Station))))}")
         print(f"Vehicles: {len(list(db.scalars(select(Vehicle))))}")
         print(f"Customers: {len(customers)}")
         print(f"Reservations: {len(list(db.scalars(select(Reservation))))}")
