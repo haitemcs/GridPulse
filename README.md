@@ -1,5 +1,7 @@
 # GridPulse
 
+**Live website:** https://gridpulse-nnzj.onrender.com
+
 **GridPulse** is an electric-vehicle fleet and charging-station management platform. It brings vehicle management, reservations, maintenance tracking, user accounts and station locations into one web application.
 
 The project uses a FastAPI backend, a browser-based frontend and PostgreSQL for hosted data.
@@ -228,15 +230,13 @@ The interactive API reference is available at `/docs` when the application is ru
 
 ## Deployment
 
-The repository includes a `render.yaml` Blueprint for deploying the web service on **Render**.
+The live application is hosted on Render:
 
-1. Create a PostgreSQL database in **Neon**.
-2. In Render, create a Blueprint and connect this repository.
-3. Deploy the `main` branch.
-4. Set `DATABASE_URL` to the Neon connection string.
-5. Set `GRIDPULSE_ADMIN_EMAIL` to the administrator email.
-6. Render generates `SECRET_KEY` from the Blueprint configuration.
-7. After deployment, open the Render service URL. The frontend, API and API documentation are served from that service.
+**Website:** https://gridpulse-nnzj.onrender.com
+
+**API documentation:** https://gridpulse-nnzj.onrender.com/docs
+
+The application uses a PostgreSQL database hosted on Neon. The Render service deploys from the `main` branch of this repository. After a new commit, Render automatically starts a deployment.
 
 The Render start command applies Alembic migrations before starting FastAPI. For an existing database that was created before migrations were introduced, check its schema carefully before using `alembic stamp head`; stamping marks migrations as applied and does not create missing tables.
 
