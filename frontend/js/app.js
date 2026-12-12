@@ -715,6 +715,12 @@ elements.accountButton.addEventListener("click", function () {
 });
 elements.logoutButton.addEventListener("click", signOut);
 document.getElementById("close-login").addEventListener("click", function () { elements.loginDialog.close(); });
+document.getElementById("open-register").addEventListener("click", function () {
+  elements.loginDialog.close();
+  showMessage(document.getElementById("register-error"), "");
+  document.getElementById("register-dialog").showModal();
+});
+document.getElementById("register-form").addEventListener("submit", registerCustomer);
 elements.loginForm.addEventListener("submit", signIn);
 document.getElementById("vehicle-form").addEventListener("submit", createVehicle);
 document.getElementById("station-form").addEventListener("submit", createStation);
