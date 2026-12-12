@@ -42,6 +42,8 @@ var stations = [];
 var currentUser = null;
 var reservations = [];
 var maintenanceRequests = [];
+var profileReservations = [];
+var profileMaintenance = [];
 var availabilityRequest = 0;
 var stationMap = null;
 var stationPickerMap = null;
@@ -146,6 +148,11 @@ function renderAccount() {
   document.getElementById("account-settings-link").hidden = !currentUser || currentUser.role !== "CUSTOMER";
   var adminLink = document.getElementById("admin-nav-link");
   if (adminLink) adminLink.hidden = !isAdmin();
+  var profileLink = document.getElementById("profile-nav-link");
+  if (profileLink) profileLink.hidden = !signedIn;
+  var profilePage = document.getElementById("my-profile");
+  if (profilePage) profilePage.hidden = !signedIn;
+  if (signedIn) renderProfile();
 }
 
 function renderVehicles() {
@@ -271,28 +278,76 @@ async function loadUserModules() {
   if (!currentUser) {
     reservations = [];
     maintenanceRequests = [];
+    profileReservations = [];
+    profileMaintenance = [];
     elements.reservationTable.innerHTML = '<tr><td colspan="6" class="table-message">Sign in to view reservations.</td></tr>';
     elements.maintenanceTable.innerHTML = '<tr><td colspan="6" class="table-message">Sign in to view maintenance requests.</td></tr>';
+    renderProfile();
     return;
   }
 
   try {
+    var personalData = await Promise.all([
+      apiRequest("/reservations/me"),
+      apiRequest("/maintenance/me")
+    ]);
+    profileReservations = personalData[0];
+    profileMaintenance = personalData[1];
+
     if (isAdmin()) {
       reservations = await apiRequest("/admin/reservations");
       renderReservations();
       maintenanceRequests = await apiRequest("/admin/maintenance");
       renderMaintenance();
     } else {
-      reservations = currentUser.role === "CUSTOMER" ? await apiRequest("/reservations/me") : [];
-      maintenanceRequests = await apiRequest("/maintenance/me");
+      reservations = profileReservations;
+      maintenanceRequests = profileMaintenance;
       renderReservations();
       renderMaintenance();
     }
+    renderProfile();
   } catch (error) {
     console.error("GridPulse reservations/maintenance:", error);
     elements.reservationTable.innerHTML = '<tr><td colspan="9" class="table-message">Could not load reservations.</td></tr>';
     elements.maintenanceTable.innerHTML = '<tr><td colspan="7" class="table-message">Could not load maintenance requests.</td></tr>';
+    document.getElementById("profile-reservations-table").innerHTML = '<tr><td colspan="5" class="table-message">Could not load your reservations.</td></tr>';
+    document.getElementById("profile-maintenance-table").innerHTML = '<tr><td colspan="5" class="table-message">Could not load your maintenance activity.</td></tr>';
   }
+}
+
+function renderProfile() {
+  var section = document.getElementById("my-profile");
+  if (!section || !currentUser) return;
+  document.getElementById("profile-page-name").textContent = currentUser.full_name || "User";
+  document.getElementById("profile-page-email").textContent = currentUser.email || "—";
+  document.getElementById("profile-page-role").textContent = String(currentUser.role || "USER").replace(/_/g, " ");
+  document.getElementById("profile-page-avatar").textContent = (currentUser.full_name || "GP").split(/\\s+/).map(function (part) { return part[0]; }).join("").slice(0, 2).toUpperCase();
+
+  var usedVehicles = {};
+  profileReservations.forEach(function (item) {
+    var vehicle = vehicles.find(function (v) { return v.id === item.vehicle_id; }) || {};
+    var key = item.vehicle_id;
+    if (!usedVehicles[key]) usedVehicles[key] = { model: vehicle.model || item.vehicle_model || "Vehicle", plate: vehicle.plate_number || item.plate_number || "—", count: 0, last: item.start_at };
+    usedVehicles[key].count += 1;
+    if (new Date(item.start_at) > new Date(usedVehicles[key].last)) usedVehicles[key].last = item.start_at;
+  });
+  var vehicleRows = Object.keys(usedVehicles).map(function (key) { return usedVehicles[key]; });
+  document.getElementById("profile-reservation-count").textContent = profileReservations.length;
+  document.getElementById("profile-vehicle-count").textContent = vehicleRows.length;
+  document.getElementById("profile-maintenance-count").textContent = profileMaintenance.length;
+
+  document.getElementById("profile-vehicles-table").innerHTML = vehicleRows.length ? vehicleRows.map(function (v) {
+    return '<tr><td>' + escapeHTML(v.model) + '</td><td>' + escapeHTML(v.plate) + '</td><td>' + v.count + '</td><td>' + formatDateTime(v.last) + '</td></tr>';
+  }).join("") : '<tr><td colspan="4" class="table-message">No vehicle use is recorded yet. Vehicles you reserve will appear here.</td></tr>';
+
+  document.getElementById("profile-reservations-table").innerHTML = profileReservations.length ? profileReservations.map(function (item) {
+    var vehicle = vehicles.find(function (v) { return v.id === item.vehicle_id; }) || {};
+    return '<tr><td>' + escapeHTML(vehicle.model || item.vehicle_model || "Vehicle") + '</td><td>' + escapeHTML(vehicle.plate_number || item.plate_number || "—") + '</td><td>' + formatDateTime(item.start_at) + '</td><td>' + formatDateTime(item.end_at) + '</td><td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td></tr>';
+  }).join("") : '<tr><td colspan="5" class="table-message">No reservations found for this account.</td></tr>';
+
+  document.getElementById("profile-maintenance-table").innerHTML = profileMaintenance.length ? profileMaintenance.map(function (item) {
+    return '<tr><td>' + escapeHTML(item.vehicle_model || "Vehicle") + '<br><span class="muted-cell">' + escapeHTML(item.plate_number || "—") + '</span></td><td class="issue-cell">' + escapeHTML(item.description) + '</td><td>' + formatStatus(item.priority) + '</td><td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td><td>' + formatDateTime(item.created_at) + '</td></tr>';
+  }).join("") : '<tr><td colspan="5" class="table-message">You have not reported any maintenance issues.</td></tr>';
 }
 
 function renderReservations() {
