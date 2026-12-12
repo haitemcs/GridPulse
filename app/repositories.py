@@ -95,12 +95,37 @@ class SqlAlchemyRepositories:
     def list_available_vehicles(self, start_at: datetime, end_at: datetime) -> list[Vehicle]:
         active_reservations = (ReservationStatus.CONFIRMED, ReservationStatus.ACTIVE)
         active_maintenance = (MaintenanceStatus.OPEN, MaintenanceStatus.SCHEDULED, MaintenanceStatus.IN_PROGRESS)
-        conflicts = select(Reservation.vehicle_id).where(Reservation.status.in_(active_reservations), Reservation.start_at < end_at, Reservation.end_at > start_at)
-        maintenance = select(MaintenanceRequest.vehicle_id).where(MaintenanceRequest.status.in_(active_maintenance))
-        query = select(Vehicle).join(Station, Vehicle.station_id == Station.id).where(
-            Vehicle.state == VehicleState.AVAILABLE, Vehicle.battery_level_percent > 0, Vehicle.estimated_range_km > 0,
-            Station.is_active.is_(True), Station.status == "ACTIVE", ~Vehicle.id.in_(conflicts), ~Vehicle.id.in_(maintenance),
-        ).order_by(Vehicle.model, Vehicle.plate_number)
+        # A vehicle is not available if its booking overlaps the requested period.
+        conflicts = (
+            select(Reservation.vehicle_id)
+            .where(
+                Reservation.status.in_(active_reservations),
+                Reservation.start_at < end_at,
+                Reservation.end_at > start_at,
+            )
+        )
+
+        # Vehicles with an active maintenance request cannot be booked.
+        maintenance = (
+            select(MaintenanceRequest.vehicle_id)
+            .where(MaintenanceRequest.status.in_(active_maintenance))
+        )
+
+        # Return only healthy vehicles at active stations, with no conflicts.
+        query = (
+            select(Vehicle)
+            .join(Station, Vehicle.station_id == Station.id)
+            .where(
+                Vehicle.state == VehicleState.AVAILABLE,
+                Vehicle.battery_level_percent > 0,
+                Vehicle.estimated_range_km > 0,
+                Station.is_active.is_(True),
+                Station.status == "ACTIVE",
+                ~Vehicle.id.in_(conflicts),
+                ~Vehicle.id.in_(maintenance),
+            )
+            .order_by(Vehicle.model, Vehicle.plate_number)
+        )
         return list(self.db.scalars(query))
 
     def add_vehicle(self, vehicle: Vehicle) -> Vehicle:
