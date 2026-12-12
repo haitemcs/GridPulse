@@ -179,8 +179,8 @@ function renderStations() {
   elements.stationList.innerHTML = stations.map(function (station) {
     return '<div class="station-item"><div class="station-symbol">⌁</div>' +
       '<div class="station-copy"><strong>' + escapeHTML(station.name) + '</strong><span>' + escapeHTML(station.location) + '</span></div>' +
-      '<span class="' + (station.is_active ? "station-active" : "station-inactive") + '">' +
-      (station.is_active ? "Active" : "Inactive") + '</span>' +
+      '<span class="' + ((station.status || (station.is_active ? "ACTIVE" : "OUT_OF_SERVICE")) === "ACTIVE" ? "station-active" : "station-inactive") + '">' +
+      formatStatus(station.status || (station.is_active ? "ACTIVE" : "OUT_OF_SERVICE")) + '</span>' +
       (isAdmin() ? '<button class="table-action station-edit-button" type="button" data-edit-station="' + escapeHTML(station.id) + '">Map</button>' : '') + '</div>';
   }).join("");
 }
@@ -355,6 +355,7 @@ async function createReservation(event) {
   event.preventDefault();
   var button = event.submitter;
   button.disabled = true;
+  button.textContent = "Creating reservation...";
   showMessage(document.getElementById("reservation-error"), "");
   try {
     var start = new Date(document.getElementById("reservation-start").value);
@@ -376,6 +377,7 @@ async function createReservation(event) {
     showMessage(document.getElementById("reservation-error"), error.message);
   } finally {
     button.disabled = false;
+    button.textContent = "Create reservation";
   }
 }
 
@@ -383,6 +385,7 @@ async function createMaintenance(event) {
   event.preventDefault();
   var button = event.submitter;
   button.disabled = true;
+  button.textContent = "Submitting report...";
   showMessage(document.getElementById("maintenance-error"), "");
   try {
     await apiRequest("/maintenance", {
@@ -399,6 +402,7 @@ async function createMaintenance(event) {
     showMessage(document.getElementById("maintenance-error"), error.message);
   } finally {
     button.disabled = false;
+    button.textContent = "Submit maintenance request";
   }
 }
 
