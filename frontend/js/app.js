@@ -321,7 +321,7 @@ function renderProfile() {
   document.getElementById("profile-page-name").textContent = currentUser.full_name || "User";
   document.getElementById("profile-page-email").textContent = currentUser.email || "—";
   document.getElementById("profile-page-role").textContent = String(currentUser.role || "USER").replace(/_/g, " ");
-  document.getElementById("profile-page-avatar").textContent = (currentUser.full_name || "GP").split(/\\s+/).map(function (part) { return part[0]; }).join("").slice(0, 2).toUpperCase();
+  document.getElementById("profile-page-avatar").textContent = (currentUser.full_name || "GP").split(/\s+/).map(function (part) { return part[0]; }).join("").slice(0, 2).toUpperCase();
 
   var usedVehicles = {};
   profileReservations.forEach(function (item) {
