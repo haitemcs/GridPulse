@@ -16,12 +16,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
 
+# Account roles control which parts of the application a user can access.
 class UserRole(str, Enum):
     CUSTOMER = "CUSTOMER"
     FLEET_OPERATOR = "FLEET_OPERATOR"
     ADMIN = "ADMIN"
 
 
+# Current operational state of a fleet vehicle.
 class VehicleState(str, Enum):
     AVAILABLE = "AVAILABLE"
     IN_USE = "IN_USE"
@@ -29,6 +31,7 @@ class VehicleState(str, Enum):
     OUT_OF_SERVICE = "OUT_OF_SERVICE"
 
 
+# A reservation moves through these states during its lifetime.
 class ReservationStatus(str, Enum):
     CONFIRMED = "CONFIRMED"
     CANCELLED = "CANCELLED"
@@ -36,6 +39,7 @@ class ReservationStatus(str, Enum):
     COMPLETED = "COMPLETED"
 
 
+# Progress states for a maintenance report.
 class MaintenanceStatus(str, Enum):
     OPEN = "OPEN"
     SCHEDULED = "SCHEDULED"
@@ -51,6 +55,7 @@ class MaintenancePriority(str, Enum):
     URGENT = "URGENT"
 
 
+# Database table for customer, fleet operator and administrator accounts.
 class User(Base):
     __tablename__ = "users"
 
@@ -87,6 +92,7 @@ class User(Base):
     )
 
 
+# Charging stations can be physical locations or virtual demo locations.
 class Station(Base):
     __tablename__ = "stations"
 
@@ -110,6 +116,7 @@ class Station(Base):
     )
 
 
+# Each vehicle belongs to a charging station and is managed by a staff user.
 class Vehicle(Base):
     __tablename__ = "vehicles"
 
@@ -149,6 +156,7 @@ class Vehicle(Base):
     )
 
 
+# A reservation connects one customer, one vehicle and a time period.
 class Reservation(Base):
     __tablename__ = "reservations"
 
@@ -189,6 +197,7 @@ class Reservation(Base):
     vehicle: Mapped[Vehicle] = relationship(back_populates="reservations")
 
 
+# Maintenance reports track problems found on fleet vehicles.
 class MaintenanceRequest(Base):
     __tablename__ = "maintenance_requests"
 
