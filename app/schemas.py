@@ -5,6 +5,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from app.models import MaintenancePriority, MaintenanceStatus, ReservationStatus, UserRole, VehicleState
 
 
+# Request and response schemas define the data accepted by the API.
+# Public registration is limited to customer accounts.
 class UserRegister(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     email: EmailStr
@@ -67,6 +69,7 @@ class AdminUserResponse(BaseModel):
     is_active: bool
 
 
+# Station data sent by fleet staff when creating or updating a station.
 class StationCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     location: str = Field(min_length=2, max_length=255)
@@ -114,6 +117,7 @@ class StationResponse(BaseModel):
     charging_power_kw: float
 
 
+# Vehicle data sent by fleet staff when adding or editing a vehicle.
 class VehicleCreate(BaseModel):
     model: str = Field(min_length=2, max_length=120)
     plate_number: str = Field(min_length=2, max_length=40)
@@ -142,6 +146,7 @@ class VehicleResponse(BaseModel):
     station_id: str
 
 
+# A customer chooses a vehicle and the period they want to reserve it.
 class ReservationCreate(BaseModel):
     vehicle_id: str
     start_at: datetime
@@ -189,6 +194,7 @@ class ReservationAdminResponse(BaseModel):
     created_at: datetime
 
 
+# Data required when a user reports a vehicle problem.
 class MaintenanceCreate(BaseModel):
     vehicle_id: str
     description: str = Field(min_length=5, max_length=1000)
