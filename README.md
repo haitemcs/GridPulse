@@ -1,194 +1,252 @@
 # GridPulse
 
-Intelligent electric-vehicle fleet, reservation and charging-management platform.
+**GridPulse** is an electric-vehicle fleet and charging-station management platform. It brings vehicle management, reservations, maintenance tracking, user accounts and station locations into one web application.
 
-## Sprint 1 implementation
+The project uses a FastAPI backend, a browser-based frontend and PostgreSQL for hosted data.
 
-This increment implements the customer reservation workflow and the fleet-operator setup needed to supply vehicles and stations.
+## Features
 
-### Architecture
+### Fleet and charging stations
+- Browse vehicles and charging stations.
+- View vehicle battery level, estimated range and operational status.
+- View charging-station locations on an interactive map.
+- See station details, charger capacity, availability and charging power.
+- Fleet operators and administrators can add and update vehicles and stations.
 
-The backend follows a layered **Model–View–Presenter (MVP)** / Passive View design:
+### Reservations
+- Customers can check vehicle availability for a selected time period.
+- Availability checks exclude vehicles that are not ready or already reserved during the requested period.
+- The server checks availability again when a reservation is submitted.
+- Customers can view their reservation history and cancel eligible reservations.
+- Reservation statuses include confirmed, active, completed and cancelled.
 
-- **View:** FastAPI routes receive HTTP requests and return responses.
-- **Presenter:** coordinates reservation requests.
-- **Application services:** enforce account, fleet and reservation rules.
-- **Repositories:** isolate persistence operations behind repository contracts.
-- **Infrastructure:** SQLAlchemy and PostgreSQL provide persistence.
+### Accounts and profiles
+- Register and sign in as a customer.
+- Access is controlled by account roles: **Customer**, **Fleet Operator** and **Administrator**.
+- Administrators can create customer and fleet-operator accounts, and activate or deactivate accounts.
+- Users can view their profile, reservation history, vehicles they have used and maintenance activity.
+- Customers can request deletion of their own account, subject to the application's reservation rules.
 
-### Implemented features
+### Maintenance
+- Fleet operators and administrators can submit maintenance requests for vehicles.
+- Administrators can review requests, update their status and schedule maintenance.
+- Active maintenance prevents a vehicle from being offered for reservations.
 
-- Customer and fleet-operator registration and login.
-- Signed bearer access tokens and password hashing using PBKDF2.
-- Public vehicle and station browsing.
-- Fleet-operator-only station and vehicle creation/update.
-- Reservation creation with vehicle eligibility and overlapping-period checks.
-- Customer-only reservation listing and cancellation.
-- Ownership checks and role-based authorization.
-- Automated API tests.
-- Docker Compose setup for FastAPI and PostgreSQL.
+### Administration
+- Manage user accounts.
+- Review reservations and maintenance requests.
+- View fleet and station information in the administration dashboard.
 
-### Run locally with Python
+## Technology
 
+| Part | Technology |
+|---|---|
+| Backend | Python, FastAPI |
+| Frontend | HTML, CSS, JavaScript |
+| Database | PostgreSQL (hosted on Neon); SQLite for a simple local setup |
+| ORM | SQLAlchemy |
+| Database migrations | Alembic |
+| Authentication | JWT bearer tokens and PBKDF2 password hashing |
+| Map | Leaflet |
+| Hosting | Render |
+| Tests | Pytest and HTTPX |
+
+## Project structure
+
+```text
+GridPulse/
+├── app/
+│   ├── api/             # API routes and authentication dependencies
+│   ├── main.py          # FastAPI application and frontend hosting
+│   ├── models.py        # Database models and status values
+│   ├── schemas.py       # API input and output schemas
+│   ├── repositories.py  # Database queries
+│   ├── services.py      # Application rules and operations
+│   ├── presenters.py   # Reservation presentation logic
+│   └── security.py      # Password hashing and access tokens
+├── frontend/
+│   ├── index.html
+│   ├── css/
+│   └── js/
+├── migrations/          # Alembic database migrations
+├── scripts/             # Admin setup, demo data and data migration scripts
+├── tests/               # Automated tests
+├── database/            # Database reference files
+├── Dockerfile
+├── docker-compose.yml
+├── render.yaml
+├── requirements.txt
+└── README.md
+```
+
+## Run locally
+
+### 1. Get the project
+
+```bash
+git clone https://github.com/haitemcs/GridPulse.git
+cd GridPulse
+```
+
+### 2. Create and activate a virtual environment
+
+**Linux / macOS**
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+```
+
+**Windows PowerShell**
+```powershell
+python -m venv .venv
+.venv\\Scripts\\Activate.ps1
+```
+
+### 3. Install dependencies
+
+```bash
 pip install -r requirements.txt
+```
+
+### 4. Configure environment variables
+
+The application needs a secret key and the email address assigned to the administrator account.
+
+**Linux / macOS**
+```bash
+export SECRET_KEY="replace-with-a-long-random-secret"
+export GRIDPULSE_ADMIN_EMAIL="admin@example.com"
+```
+
+**Windows PowerShell**
+```powershell
+$env:SECRET_KEY = "replace-with-a-long-random-secret"
+$env:GRIDPULSE_ADMIN_EMAIL = "admin@example.com"
+```
+
+For a local SQLite database, no `DATABASE_URL` is required. To use PostgreSQL, set `DATABASE_URL` to your database connection string.
+
+Do not commit real passwords, database URLs or secret keys to GitHub.
+
+### 5. Apply database migrations and start the app
+
+```bash
 alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-The default local database is SQLite. Set `DATABASE_URL` to use PostgreSQL.
+Open the application at:
 
-### Run with Docker
+- **Web application:** http://127.0.0.1:8000/
+- **API documentation:** http://127.0.0.1:8000/docs
+- **Health check:** http://127.0.0.1:8000/health
+
+The FastAPI server serves the frontend and API from the same address.
+
+## Run with Docker
+
+Copy `.env.example` to `.env`, set the required values, then run:
 
 ```bash
 docker compose up --build
 ```
 
-Frontend dashboard: http://127.0.0.1:8000/  
-API documentation: http://127.0.0.1:8000/docs  
-Health check: http://127.0.0.1:8000/health
+The Compose setup runs the application with its local database. It is separate from the hosted Neon database.
 
-### Run tests
+## Administrator setup
 
-The app requires `SECRET_KEY` and `GRIDPULSE_ADMIN_EMAIL` to be set. The test suite sets placeholder values itself.
+Set `DATABASE_URL` to the database you want to manage and set `GRIDPULSE_ADMIN_EMAIL` to the administrator's email. Then run:
+
+```bash
+python scripts/setup_admin.py
+```
+
+Follow the prompt to set the administrator password. Keep the database connection string private.
+
+## Demo data (optional)
+
+After creating the administrator, you can add synthetic demonstration data:
+
+```bash
+python scripts/seed_demo_data.py
+```
+
+The seeder creates demo stations around Annaba, vehicles, customer accounts, reservations and maintenance requests. The station locations are **virtual demonstration locations**, not claims about real charging infrastructure. The script is designed to skip existing demo records when run again.
+
+Demo customer accounts use these details:
+
+- **Email:** `demo.customer01@gridpulse.test` through `demo.customer20@gridpulse.test`
+- **Password:** `DemoPass123!`
+
+These accounts are for demonstration only. Change or remove them before allowing real users to access the application. Never use the demo password for a real account.
+
+## Run tests
 
 ```bash
 pytest -q
 ```
 
-The concurrency test proves that the reservation lock stops double bookings. It runs only against PostgreSQL. SQLite skips it:
+The tests use their own test configuration. The PostgreSQL concurrency test must be run against a separate, empty PostgreSQL test database because it recreates database tables.
 
 ```bash
-DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/gp_test pytest tests/test_postgres_concurrency.py -v
+DATABASE_URL="postgresql+psycopg://user:password@localhost:5432/gridpulse_test" pytest tests/test_postgres_concurrency.py -v
 ```
 
-It sends 20 simultaneous booking requests for one vehicle and expects exactly one `201` and nineteen `409`s. The test drops and recreates the tables in the database it is given, so point it at an empty test database.
+That test sends simultaneous reservation requests for the same vehicle and checks that only one booking succeeds. **Do not point it at a database containing data you need to keep.**
 
 ## API overview
 
-| Method | Endpoint | Access | Purpose |
+All protected endpoints require a bearer access token unless otherwise stated.
+
+| Method | Endpoint | Access | Description |
 |---|---|---|---|
-| POST | `/auth/register` | Public | Register a customer or fleet operator |
-| POST | `/auth/login` | Public | Obtain bearer token |
-| GET | `/vehicles` | Public | Browse vehicles |
-| GET | `/vehicles/{id}` | Public | View vehicle details |
-| POST | `/vehicles` | Fleet operator | Add a vehicle |
-| PATCH | `/vehicles/{id}` | Fleet operator | Update vehicle details/state |
-| GET | `/stations` | Public | Browse stations |
-| POST | `/stations` | Fleet operator | Add a station |
-| POST | `/reservations` | Customer | Create reservation |
-| GET | `/reservations/me` | Customer | List own reservations |
-| POST | `/reservations/{id}/cancel` | Customer | Cancel own confirmed reservation |
+| POST | `/auth/register` | Public | Register a customer |
+| POST | `/auth/login` | Public | Sign in and receive an access token |
+| GET | `/auth/me` | Signed-in user | Get the current account |
+| DELETE | `/auth/me` | Customer | Request deletion of own account |
+| GET | `/vehicles` | Public | List vehicles |
+| GET | `/vehicles/available` | Public | Find vehicles available for a time period |
+| GET | `/vehicles/{vehicle_id}` | Public | Get vehicle details |
+| POST | `/vehicles` | Fleet Operator / Admin | Add a vehicle |
+| PATCH | `/vehicles/{vehicle_id}` | Fleet Operator / Admin | Update a vehicle |
+| GET | `/stations` | Public | List charging stations |
+| POST | `/stations` | Fleet Operator / Admin | Add a station |
+| PATCH | `/stations/{station_id}` | Fleet Operator / Admin | Update a station |
+| POST | `/reservations` | Customer | Create a reservation |
+| GET | `/reservations/me` | Signed-in user | View own reservations |
+| POST | `/reservations/{reservation_id}/cancel` | Customer | Cancel an eligible reservation |
+| POST | `/maintenance` | Fleet Operator / Admin | Create a maintenance request |
+| GET | `/maintenance/me` | Signed-in user | View own maintenance activity |
+| GET | `/admin/users` | Admin | List accounts |
+| POST | `/admin/users` | Admin | Create a customer or fleet-operator account |
+| PATCH | `/admin/users/{user_id}/status` | Admin | Activate or deactivate an account |
+| GET | `/admin/reservations` | Admin | Review all reservations |
+| GET | `/admin/maintenance` | Admin | Review all maintenance requests |
+| PATCH | `/admin/maintenance/{request_id}` | Admin | Update a maintenance request |
 
-## Important scope notes
+The interactive API reference is available at `/docs` when the application is running.
 
-- Charging optimization, maintenance tickets, billing, control-centre dashboards and a production frontend are future backlog items, not claimed as implemented.
-- The reservation service locks the vehicle row before checking overlapping reservations. This serializes competing reservation attempts for the same vehicle on PostgreSQL.
-- Access tokens are standard JWTs (HS256, via PyJWT) that expire after 12 hours. `SECRET_KEY` has no default and must be set. Tokens issued before this change are no longer valid, so users must log in again.
-- Only fleet operators and administrators can open maintenance requests. A request takes the vehicle out of service and blocks bookings, so customers cannot report problems directly. If you want customer reports, they need a triage step that does not block bookings first.
-- `GRIDPULSE_ADMIN_EMAIL` has no default. The administrator is the account with that email and the admin role.
-- Schema changes are applied with Alembic (`alembic upgrade head`). The app does not create or alter tables at startup.
+## Deployment
 
-## Hosted PostgreSQL and server deployment
+The repository includes a `render.yaml` Blueprint for deploying the web service on **Render**.
 
-### Architecture
+1. Create a PostgreSQL database in **Neon**.
+2. In Render, create a Blueprint and connect this repository.
+3. Deploy the `main` branch.
+4. Set `DATABASE_URL` to the Neon connection string.
+5. Set `GRIDPULSE_ADMIN_EMAIL` to the administrator email.
+6. Render generates `SECRET_KEY` from the Blueprint configuration.
+7. After deployment, open the Render service URL. The frontend, API and API documentation are served from that service.
 
-- **Neon** hosts the managed PostgreSQL database.
-- **Render** runs the FastAPI server and serves the frontend from the same origin.
-- **GitHub** stores the application source and the Render deployment blueprint.
+The Render start command applies Alembic migrations before starting FastAPI. For an existing database that was created before migrations were introduced, check its schema carefully before using `alembic stamp head`; stamping marks migrations as applied and does not create missing tables.
 
-### Deploy
+### Free-tier notes
 
-1. Create a PostgreSQL project in [Neon](https://neon.com/).
-2. Copy its connection string from the Neon dashboard. Keep it private.
-3. In Render, create a new Blueprint and connect this GitHub repository.
-4. Select branch `main`.
-5. When Render requests `DATABASE_URL`, paste the Neon connection string.
-6. Render generates `SECRET_KEY` automatically and deploys the service.
-7. Open the Render service URL. The frontend and API are served from the same domain; `/health` is the health-check endpoint and `/docs` contains the API documentation.
+Render free services may sleep after inactivity, and free database plans have usage limits. This deployment is intended for development and demonstration, not as a production uptime guarantee. Check the providers' current limits before using the application with real customers.
 
-The application automatically converts standard `postgres://` and `postgresql://` connection strings to the installed psycopg 3 SQLAlchemy driver. Do not commit the Neon URL, database password, or production secrets to GitHub.
+## Security notes
 
-### Database schema
-
-The SQLAlchemy models in `app/models.py` define the schema. Alembic migrations in `migrations/versions/` create and change it. Run `alembic upgrade head` before starting the app against any database. The app does not create tables at startup. `database/schema.sql` is a reference copy of the DDL and is not used by the app.
-
-To check that the database matches the models, run `alembic check`. It reports any difference.
-
-#### Existing hosted database (one-time)
-
-The Neon database was created before migrations existed. After confirming it matches the models with `alembic check`, mark it as up to date without re-running the schema:
-
-```powershell
-$env:DATABASE_URL = "YOUR_NEON_CONNECTION_STRING"
-alembic check
-alembic stamp head
-```
-
-Only run `alembic stamp head` if `alembic check` reports no changes.
-
-### Move existing local SQLite data to Neon
-
-If your local `gridpulse.db` contains demo users, vehicles, stations, reservations, or maintenance requests, migrate it before using the hosted app:
-
-```powershell
-cd E:\\GridPulse
-git pull origin feature/sprint-1-backend
-.venv\\Scripts\\Activate.ps1
-
-# Apply migrations to the local SQLite file.
-Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
-alembic upgrade head
-
-# Set the Neon connection string, apply migrations there, and copy the local records.
-$env:SOURCE_DATABASE_URL = "sqlite:///./gridpulse.db"
-$env:DATABASE_URL = "PASTE_YOUR_NEON_CONNECTION_STRING"
-alembic upgrade head
-python scripts/migrate_sqlite_to_postgres.py
-```
-
-The migration script refuses to copy into a PostgreSQL database that already contains rows, so use a new empty Neon database. It copies all current application tables in foreign-key order and reports the row counts. Keep the local SQLite file as a backup until you verify the hosted data.
-
-### Create the administrator in the hosted database
-
-After deployment, set your hosted Neon URL as `DATABASE_URL` in your local PowerShell session, then run the admin setup script once:
-
-```powershell
-$env:DATABASE_URL = "PASTE_YOUR_NEON_CONNECTION_STRING"
-python scripts/setup_admin.py
-```
-
-Enter the password in the hidden prompt. This creates or promotes the administrator in the hosted database. The setup script only writes the administrator password hash; it does not need the Render signing secret. Keep the database URL private and do not commit it. Do not run the script again unless you intend to reset the administrator password.
-
-### Populate the hosted dashboard with demonstration data
-
-The Neon database starts empty. After creating the administrator, run the demo seeder once from the project folder:
-
-```powershell
-$env:DATABASE_URL = "YOUR_NEON_CONNECTION_STRING"
-python scripts/seed_demo_data.py
-```
-
-The script uses the existing administrator account and creates clearly labelled synthetic demonstration records: 12 virtual stations around Annaba, 100 vehicles, 20 demo customers, sample reservations, and maintenance requests. It is safe to rerun; it skips existing demo records. These are not real vehicles or real charging stations.
-
-Demo customer login:
-- Email: `demo.customer01@gridpulse.test` through `demo.customer20@gridpulse.test`
-- Password: `DemoPass123!`
-
-Change or remove these demo accounts before exposing the project to real customers.
-
-### Local Docker PostgreSQL
-
-Copy `.env.example` to `.env`, set a strong local `SECRET_KEY`, and run:
-
-```powershell
-docker compose up --build
-```
-
-The local Compose database is separate from the hosted Neon database.
-
-### Free-tier limitations
-
-Render's free web service can spin down after inactivity. Neon's free database can scale to zero and has monthly compute and storage limits. This setup is suitable for a student demonstration, not a production uptime guarantee. Review current provider limits before using it for real customers.
+- Keep `SECRET_KEY`, database connection strings and administrator credentials private.
+- Do not commit `.env` files or production secrets.
+- Change or remove demonstration accounts before public use.
+- Use a separate, disposable database for destructive database tests.
