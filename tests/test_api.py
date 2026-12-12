@@ -104,7 +104,7 @@ def test_invalid_reservation_period_is_rejected(client):
 
 
 
-def test_customer_can_submit_maintenance_request_and_admin_routes_are_protected(client):
+def test_only_fleet_staff_can_submit_maintenance_request(client):
     register(client)
     register(client, "FLEET_OPERATOR", "operator@example.com")
     customer_token = token(client, "customer@example.com")
@@ -127,16 +127,24 @@ def test_customer_can_submit_maintenance_request_and_admin_routes_are_protected(
     }, headers=operator_headers)
     assert vehicle.status_code == 201
 
-    created = client.post("/maintenance", json={
+    # Customers cannot open maintenance requests, so they cannot take a car out of service.
+    denied = client.post("/maintenance", json={
         "vehicle_id": vehicle.json()["id"],
         "description": "The front right tire is losing pressure.",
         "priority": "HIGH",
     }, headers=customer_headers)
+    assert denied.status_code == 403
+
+    created = client.post("/maintenance", json={
+        "vehicle_id": vehicle.json()["id"],
+        "description": "The front right tire is losing pressure.",
+        "priority": "HIGH",
+    }, headers=operator_headers)
     assert created.status_code == 201, created.text
     assert created.json()["status"] == "OPEN"
-    assert created.json()["reporter_email"] == "customer@example.com"
+    assert created.json()["reporter_email"] == "operator@example.com"
 
-    mine = client.get("/maintenance/me", headers=customer_headers)
+    mine = client.get("/maintenance/me", headers=operator_headers)
     assert mine.status_code == 200
     assert len(mine.json()) == 1
 
@@ -180,7 +188,7 @@ def test_admin_can_view_reservation_and_maintenance_tables(client):
         "vehicle_id": vehicle.json()["id"],
         "description": "Battery inspection required.",
         "priority": "MEDIUM",
-    }, headers=customer_headers)
+    }, headers=operator_headers)
     assert maintenance.status_code == 201
 
     customer_id = client.get("/auth/me", headers=customer_headers).json()["id"]
@@ -200,7 +208,7 @@ def test_admin_can_view_reservation_and_maintenance_tables(client):
 
     admin_maintenance = client.get("/admin/maintenance")
     assert admin_maintenance.status_code == 200
-    assert admin_maintenance.json()[0]["reporter_email"] == "customer@example.com"
+    assert admin_maintenance.json()[0]["reporter_email"] == "operator@example.com"
 
     scheduled_at = (datetime.now(timezone.utc) + timedelta(days=3)).isoformat()
     updated = client.patch(
@@ -219,7 +227,7 @@ def test_date_specific_availability_excludes_conflicts_and_maintenance(client):
     booked,repair,free=make_vehicle("DZ-AVAIL-BOOKED"),make_vehicle("DZ-AVAIL-REPAIR"),make_vehicle("DZ-AVAIL-FREE")
     start=datetime.now(timezone.utc)+timedelta(days=1);end=start+timedelta(hours=2);period={"start_at":start.isoformat(),"end_at":end.isoformat()}
     assert client.post("/reservations",json=dict(period,vehicle_id=booked["id"]),headers=ch).status_code==201
-    assert client.post("/maintenance",json={"vehicle_id":repair["id"],"description":"Brake inspection required","priority":"HIGH"},headers=ch).status_code==201
+    assert client.post("/maintenance",json={"vehicle_id":repair["id"],"description":"Brake inspection required","priority":"HIGH"},headers=oh).status_code==201
     result=client.get("/vehicles/available",params=period);assert result.status_code==200
     ids={v["id"] for v in result.json()};assert free["id"] in ids and booked["id"] not in ids and repair["id"] not in ids
 

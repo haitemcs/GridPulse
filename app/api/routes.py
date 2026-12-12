@@ -408,7 +408,7 @@ def admin_reservations(
 def create_maintenance_request(
     data: MaintenanceCreate,
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_fleet_access),
 ):
     vehicle = repositories.get_vehicle(data.vehicle_id)
     if vehicle is None:
