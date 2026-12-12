@@ -61,15 +61,14 @@ class AccountService:
         self.repositories = repositories
 
     def register(self, data: UserRegister) -> User:
-        if data.role == UserRole.ADMIN:
-            raise HTTPException(status_code=403, detail="Administrator accounts are provisioned privately")
-        if data.role == UserRole.FLEET_OPERATOR and not data.employee_id:
+        # Public self-registration is customer-only. Staff accounts are provisioned privately.
+        if data.role != UserRole.CUSTOMER:
             raise HTTPException(
-                status_code=422,
-                detail="employee_id is required for fleet operators"
+                status_code=403,
+                detail="Only customer accounts can be created through public registration"
             )
 
-        if data.role == UserRole.CUSTOMER and not data.license_number:
+        if not data.license_number:
             raise HTTPException(
                 status_code=422,
                 detail="license_number is required for customers"
@@ -84,9 +83,9 @@ class AccountService:
             full_name=data.full_name,
             email=email,
             password_hash=hash_password(data.password),
-            role=data.role,
+            role=UserRole.CUSTOMER,
             license_number=data.license_number,
-            employee_id=data.employee_id
+            employee_id=None
         )
 
         try:
