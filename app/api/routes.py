@@ -238,10 +238,10 @@ def complete_expired_reservations(repositories: SqlAlchemyRepositories) -> None:
 @router.get("/reservations/me", response_model=list[ReservationResponse], tags=["Reservations"])
 def my_reservations(
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
-    customer: User = Depends(require_role(UserRole.CUSTOMER))
+    user: User = Depends(get_current_user)
 ):
     complete_expired_reservations(repositories)
-    return repositories.list_for_customer(customer.id)
+    return repositories.list_for_customer(user.id)
 
 
 @router.post("/reservations/{reservation_id}/cancel", response_model=ReservationResponse, tags=["Reservations"])
