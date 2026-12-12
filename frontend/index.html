@@ -24,6 +24,7 @@
         <a class="nav-link active" href="#overview"><span class="nav-icon">▦</span> Overview</a>
         <a class="nav-link" href="#vehicles"><span class="nav-icon">▣</span> Fleet</a>
         <a class="nav-link" href="#reservations"><span class="nav-icon">▤</span> Reservations</a>
+        <a class="nav-link" href="#my-profile" id="profile-nav-link" hidden><span class="nav-icon">◎</span> My profile</a>
         <a class="nav-link" href="#maintenance"><span class="nav-icon">⚙</span> Maintenance</a>
         <a class="nav-link admin-only" id="admin-nav-link" href="#admin-tools" hidden><span class="nav-icon">⌘</span> Admin tools</a>
         <a class="nav-link customer-only" id="account-settings-link" href="#account-settings" hidden><span class="nav-icon">◎</span> Account settings</a>
@@ -201,6 +202,23 @@
           <div class="panel-heading"><div><h2 id="maintenance-table-title">My maintenance requests</h2><p id="maintenance-table-description">Requests you have submitted.</p></div></div>
           <div class="table-wrap"><table class="data-table"><thead id="maintenance-head"><tr><th>REQUEST ID</th><th>VEHICLE</th><th>ISSUE</th><th>PRIORITY</th><th>STATUS</th><th>REPORTED</th></tr></thead><tbody id="maintenance-table"><tr><td colspan="6" class="table-message">Sign in to view maintenance requests.</td></tr></tbody></table></div>
         </article>
+      </section>
+
+
+      <section class="module-section profile-page" id="my-profile" hidden>
+        <div class="module-title"><div><p class="eyebrow">PERSONAL WORKSPACE</p><h2>My profile</h2><p>Your account details, vehicle history, reservations and maintenance activity.</p></div></div>
+        <article class="panel profile-identity">
+          <div class="profile-identity-avatar" id="profile-page-avatar">GP</div>
+          <div class="profile-identity-copy"><h3 id="profile-page-name">—</h3><p id="profile-page-email">—</p><span class="profile-role" id="profile-page-role">—</span></div>
+        </article>
+        <div class="profile-stats-grid">
+          <article class="stat-card"><div class="stat-top"><span>Total reservations</span><span class="stat-icon blue">▤</span></div><div class="stat-value" id="profile-reservation-count">0</div><div class="stat-foot">Your complete booking history</div></article>
+          <article class="stat-card"><div class="stat-top"><span>Vehicles used</span><span class="stat-icon green">▣</span></div><div class="stat-value" id="profile-vehicle-count">0</div><div class="stat-foot">Distinct vehicles in your reservations</div></article>
+          <article class="stat-card"><div class="stat-top"><span>Maintenance reports</span><span class="stat-icon amber">⚙</span></div><div class="stat-value" id="profile-maintenance-count">0</div><div class="stat-foot">Issues reported by you</div></article>
+        </div>
+        <article class="panel module-panel"><div class="panel-heading"><div><h2>Vehicles I've used</h2><p>Vehicles connected to your reservation history.</p></div></div><div class="table-wrap"><table class="data-table"><thead><tr><th>VEHICLE</th><th>PLATE</th><th>RESERVATIONS</th><th>LAST BOOKED</th></tr></thead><tbody id="profile-vehicles-table"><tr><td colspan="4" class="table-message">Loading your vehicle history…</td></tr></tbody></table></div></article>
+        <article class="panel module-panel"><div class="panel-heading"><div><h2>My reservation history</h2><p>Upcoming, active, completed and cancelled reservations.</p></div><a class="text-button" href="#reservations">Open reservations</a></div><div class="table-wrap"><table class="data-table"><thead><tr><th>VEHICLE</th><th>PLATE</th><th>START</th><th>END</th><th>STATUS</th></tr></thead><tbody id="profile-reservations-table"><tr><td colspan="5" class="table-message">Loading reservations…</td></tr></tbody></table></div></article>
+        <article class="panel module-panel"><div class="panel-heading"><div><h2>My maintenance activity</h2><p>Maintenance issues you reported and their progress.</p></div><a class="text-button" href="#maintenance">Open maintenance</a></div><div class="table-wrap"><table class="data-table"><thead><tr><th>VEHICLE</th><th>ISSUE</th><th>PRIORITY</th><th>STATUS</th><th>REPORTED</th></tr></thead><tbody id="profile-maintenance-table"><tr><td colspan="5" class="table-message">Loading maintenance…</td></tr></tbody></table></div></article>
       </section>
 
       <section class="panel module-panel customer-only" id="account-settings" hidden><div class="panel-heading"><div><h2>Account settings</h2><p>Close your customer account and remove your personal account details.</p></div></div><div class="account-danger-zone"><div><strong>Delete customer account</strong><p>Your account will be deactivated and personal details anonymised. Future reservations will be cancelled. Past booking and maintenance records remain for operational history.</p></div><button class="danger-button" id="delete-account-button" type="button">Delete my account</button></div></section>
