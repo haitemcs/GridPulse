@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import get_current_user, get_repositories, require_admin, require_fleet_access, require_role
-from app.models import MaintenanceRequest, MaintenanceStatus, ReservationStatus, Station, User, UserRole, VehicleState
+from app.models import MaintenanceRequest, MaintenanceStatus, Reservation, ReservationStatus, Station, User, UserRole, VehicleState
 from app.presenters import ReservationPresenter
 from app.repositories import SqlAlchemyRepositories
 from app.schemas import (
@@ -200,11 +200,24 @@ def create_reservation(
     return presenter.create_reservation(data, customer)
 
 
+def complete_expired_reservations(repositories: SqlAlchemyRepositories) -> None:
+    now = datetime.now(timezone.utc)
+    expired = repositories.db.scalars(select(Reservation).where(
+        Reservation.status.in_((ReservationStatus.CONFIRMED, ReservationStatus.ACTIVE)),
+        Reservation.end_at <= now,
+    )).all()
+    if expired:
+        for reservation in expired:
+            reservation.status = ReservationStatus.COMPLETED
+        repositories.commit()
+
+
 @router.get("/reservations/me", response_model=list[ReservationResponse], tags=["Reservations"])
 def my_reservations(
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
     customer: User = Depends(require_role(UserRole.CUSTOMER))
 ):
+    complete_expired_reservations(repositories)
     return repositories.list_for_customer(customer.id)
 
 
@@ -225,8 +238,8 @@ def cancel_reservation(
             detail="You cannot cancel another customer's reservation"
         )
 
-    if reservation.status != ReservationStatus.CONFIRMED:
-        raise HTTPException(status_code=409, detail="Reservation cannot be cancelled")
+    if reservation.status != ReservationStatus.CONFIRMED or reservation.start_at <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=409, detail="Only future confirmed reservations can be cancelled")
 
     reservation.status = ReservationStatus.CANCELLED
     repositories.commit()
@@ -259,6 +272,7 @@ def admin_reservations(
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
     admin: User = Depends(require_admin),
 ):
+    complete_expired_reservations(repositories)
     records = []
     for reservation in repositories.list_all_reservations():
         records.append({
