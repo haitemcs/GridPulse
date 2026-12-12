@@ -91,7 +91,7 @@ pytest -q
 1. Create a PostgreSQL project in [Neon](https://neon.com/).
 2. Copy its connection string from the Neon dashboard. Keep it private.
 3. In Render, create a new Blueprint and connect this GitHub repository.
-4. Select branch `feature/sprint-1-backend` if prompted.
+4. Select branch `main`.
 5. When Render requests `DATABASE_URL`, paste the Neon connection string.
 6. Render generates `SECRET_KEY` automatically and deploys the service.
 7. Open the Render service URL. The frontend and API are served from the same domain; `/health` is the health-check endpoint and `/docs` contains the API documentation.
@@ -133,6 +133,23 @@ python scripts/setup_admin.py
 ```
 
 Enter the password in the hidden prompt. This creates or promotes the administrator in the hosted database. The setup script only writes the administrator password hash; it does not need the Render signing secret. Keep the database URL private and do not commit it. Do not run the script again unless you intend to reset the administrator password.
+
+### Populate the hosted dashboard with demonstration data
+
+The Neon database starts empty. After creating the administrator, run the demo seeder once from the project folder:
+
+```powershell
+$env:DATABASE_URL = "YOUR_NEON_CONNECTION_STRING"
+python scripts/seed_demo_data.py
+```
+
+The script uses the existing administrator account and creates clearly labelled synthetic demonstration records: 12 virtual stations around Annaba, 100 vehicles, 20 demo customers, sample reservations, and maintenance requests. It is safe to rerun; it skips existing demo records. These are not real vehicles or real charging stations.
+
+Demo customer login:
+- Email: `demo.customer01@gridpulse.test` through `demo.customer20@gridpulse.test`
+- Password: `DemoPass123!`
+
+Change or remove these demo accounts before exposing the project to real customers.
 
 ### Local Docker PostgreSQL
 
