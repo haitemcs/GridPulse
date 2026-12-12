@@ -1,18 +1,34 @@
 from datetime import datetime, timedelta, timezone
 
 from app.api.deps import get_current_user
+from app.db import get_db
+from app.security import hash_password
 from app.config import ADMIN_EMAIL
 from app.models import User, UserRole
 
 
 def register(client, role="CUSTOMER", email="customer@example.com"):
+    if role != "CUSTOMER":
+        session_generator = client.app.dependency_overrides[get_db]()
+        db = next(session_generator)
+        user = User(
+            full_name="Test User",
+            email=email,
+            password_hash=hash_password("StrongPass123"),
+            role=UserRole(role),
+            employee_id="EMP-001" if role == "FLEET_OPERATOR" else None,
+        )
+        db.add(user)
+        db.commit()
+        session_generator.close()
+        return {"email": email, "role": role}
+
     payload = {
         "full_name": "Test User",
         "email": email,
         "password": "StrongPass123",
         "role": role,
-        "license_number": "DZ-TEST-001" if role == "CUSTOMER" else None,
-        "employee_id": "EMP-001" if role == "FLEET_OPERATOR" else None,
+        "license_number": "DZ-TEST-001",
     }
     response = client.post("/auth/register", json=payload)
     assert response.status_code == 201, response.text
