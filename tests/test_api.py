@@ -349,9 +349,9 @@ def test_admin_tables_accept_reserved_demo_email_domains(client):
     assert users.status_code == 200, users.text
     assert reservations.status_code == 200, reservations.text
     assert maintenance.status_code == 200, maintenance.text
-    assert any(item["email"] == customer.email for item in users.json())
-    assert reservations.json()[0]["customer_email"] == customer.email
-    assert maintenance.json()[0]["reporter_email"] == worker.email
+    assert any(item["email"] == "demo.customer01@gridpulse.test" for item in users.json())
+    assert reservations.json()[0]["customer_email"] == "demo.customer01@gridpulse.test"
+    assert maintenance.json()[0]["reporter_email"] == "demo.worker01@accounts.gridpulse.invalid"
 
 
 def test_admin_can_delete_unreferenced_vehicle(client):
