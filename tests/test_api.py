@@ -354,7 +354,7 @@ def test_admin_tables_accept_reserved_demo_email_domains(client):
     assert maintenance.json()[0]["reporter_email"] == worker.email
 
 
-def test_admin_can_delete_unreferenced_vehicle_and_reservation(client):
+def test_admin_can_delete_unreferenced_vehicle(client):
     register(client, "FLEET_OPERATOR", "operator@example.com")
     operator_headers = {"Authorization": f"Bearer {token(client, 'operator@example.com')}"}
     station = client.post(
@@ -382,3 +382,68 @@ def test_admin_can_delete_unreferenced_vehicle_and_reservation(client):
     deleted_vehicle = client.delete("/vehicles/" + vehicle["id"])
     assert deleted_vehicle.status_code == 204
     assert client.get("/vehicles/" + vehicle["id"]).status_code == 404
+
+
+
+def test_admin_can_delete_reservation(client):
+    register(client)
+    register(client, "FLEET_OPERATOR", "operator@example.com")
+    customer_headers = {"Authorization": f"Bearer {token(client, 'customer@example.com')}"}
+    operator_headers = {"Authorization": f"Bearer {token(client, 'operator@example.com')}"}
+    station = client.post(
+        "/stations",
+        json={"name": "Reservation Delete Depot", "location": "Annaba"},
+        headers=operator_headers,
+    ).json()
+    vehicle = client.post("/vehicles", json={
+        "model": "Reservation Delete EV",
+        "plate_number": "DZ-RES-DELETE-001",
+        "battery_level_percent": 85,
+        "estimated_range_km": 280,
+        "station_id": station["id"],
+    }, headers=operator_headers).json()
+    start = datetime.now(timezone.utc) + timedelta(days=2)
+    reservation = client.post("/reservations", json={
+        "vehicle_id": vehicle["id"],
+        "start_at": start.isoformat(),
+        "end_at": (start + timedelta(hours=2)).isoformat(),
+    }, headers=customer_headers)
+    assert reservation.status_code == 201, reservation.text
+
+    admin = User(
+        id="reservation-delete-admin",
+        full_name="GridPulse Admin",
+        email=ADMIN_EMAIL,
+        password_hash="not-used",
+        role=UserRole.ADMIN,
+    )
+    client.app.dependency_overrides[get_current_user] = lambda: admin
+    deleted = client.delete("/admin/reservations/" + reservation.json()["id"])
+    assert deleted.status_code == 204
+    assert client.get("/admin/reservations").json() == []
+
+
+def test_admin_delete_anonymizes_customer_account_and_keeps_history(client):
+    register(client)
+    admin = User(
+        id="account-delete-admin",
+        full_name="GridPulse Admin",
+        email=ADMIN_EMAIL,
+        password_hash="not-used",
+        role=UserRole.ADMIN,
+    )
+    customer_id = client.post("/auth/login", json={
+        "email": "customer@example.com",
+        "password": "StrongPass123",
+    }).json()
+    customer = client.get("/auth/me", headers={
+        "Authorization": f"Bearer {customer_id['access_token']}"
+    }).json()
+
+    client.app.dependency_overrides[get_current_user] = lambda: admin
+    deleted = client.delete("/admin/users/" + customer["id"])
+    assert deleted.status_code == 204
+    users = client.get("/admin/users").json()
+    deleted_user = next(item for item in users if item["id"] == customer["id"])
+    assert deleted_user["full_name"] == "Deleted account"
+    assert deleted_user["is_active"] is False
