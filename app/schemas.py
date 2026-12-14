@@ -63,9 +63,10 @@ class AdminUserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     full_name: str
-    email: EmailStr
+    email: str
     role: UserRole
     employee_id: str | None
+    license_number: str | None
     is_active: bool
 
 
@@ -183,7 +184,7 @@ class ReservationAdminResponse(BaseModel):
     id: str
     customer_id: str
     customer_name: str
-    customer_email: EmailStr
+    customer_email: str
     vehicle_id: str
     vehicle_model: str
     plate_number: str
@@ -213,7 +214,7 @@ class MaintenanceResponse(BaseModel):
     plate_number: str
     reported_by_id: str
     reporter_name: str
-    reporter_email: EmailStr
+    reporter_email: str
     description: str
     priority: MaintenancePriority
     status: MaintenanceStatus

@@ -168,6 +168,33 @@ def update_vehicle(
     return vehicle
 
 
+@router.delete("/vehicles/{vehicle_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["Fleet"])
+def delete_vehicle(
+    vehicle_id: str,
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+    admin: User = Depends(require_admin),
+):
+    vehicle = repositories.get_vehicle(vehicle_id)
+    if vehicle is None:
+        raise HTTPException(status_code=404, detail="Vehicle not found")
+
+    has_reservations = repositories.db.scalar(
+        select(Reservation.id).where(Reservation.vehicle_id == vehicle_id).limit(1)
+    )
+    has_maintenance = repositories.db.scalar(
+        select(MaintenanceRequest.id).where(MaintenanceRequest.vehicle_id == vehicle_id).limit(1)
+    )
+    if has_reservations or has_maintenance:
+        raise HTTPException(
+            status_code=409,
+            detail="This vehicle has reservation or maintenance history. Mark it OUT_OF_SERVICE instead of deleting it.",
+        )
+
+    repositories.db.delete(vehicle)
+    repositories.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/stations", response_model=list[StationResponse], tags=["Stations"])
 def list_stations(
     repositories: SqlAlchemyRepositories = Depends(get_repositories)
@@ -307,6 +334,19 @@ def admin_update_user_status(
     return user
 
 
+@router.delete("/admin/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["Admin"])
+def admin_delete_user(
+    user_id: str,
+    admin: User = Depends(require_admin),
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+):
+    user = repositories.get_user(user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    AccountService(repositories).delete_managed_account(user, admin)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/admin/reservations", response_model=list[ReservationAdminResponse], tags=["Admin"])
 def admin_reservations(
     repositories: SqlAlchemyRepositories = Depends(get_repositories),
@@ -330,6 +370,25 @@ def admin_reservations(
             "created_at": reservation.created_at,
         })
     return records
+
+
+@router.delete("/admin/reservations/{reservation_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["Admin"])
+def admin_delete_reservation(
+    reservation_id: str,
+    admin: User = Depends(require_admin),
+    repositories: SqlAlchemyRepositories = Depends(get_repositories),
+):
+    reservation = repositories.get_reservation(reservation_id)
+    if reservation is None:
+        raise HTTPException(status_code=404, detail="Reservation not found")
+    if reservation.status == ReservationStatus.ACTIVE:
+        raise HTTPException(
+            status_code=409,
+            detail="An active reservation cannot be deleted",
+        )
+    repositories.db.delete(reservation)
+    repositories.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/maintenance", response_model=MaintenanceResponse, status_code=201, tags=["Maintenance"])

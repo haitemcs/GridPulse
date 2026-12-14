@@ -207,6 +207,47 @@ class AccountService:
             self.repositories.rollback()
             raise HTTPException(status_code=409, detail="Email, licence or employee ID is already in use")
 
+    def delete_managed_account(self, user: User, admin: User) -> None:
+        """Anonymize and deactivate an account while preserving linked fleet history."""
+        if user.id == admin.id or user.role == UserRole.ADMIN:
+            raise HTTPException(
+                status_code=403,
+                detail="Administrator accounts cannot be deleted here",
+            )
+
+        now = datetime.now(timezone.utc)
+        active_booking = self.repositories.db.scalar(
+            select(Reservation.id).where(
+                Reservation.customer_id == user.id,
+                Reservation.status.in_((ReservationStatus.ACTIVE, ReservationStatus.CONFIRMED)),
+                Reservation.start_at <= now,
+                Reservation.end_at > now,
+            ).limit(1)
+        )
+        if active_booking:
+            raise HTTPException(
+                status_code=409,
+                detail="This account has an active reservation and cannot be deleted yet",
+            )
+
+        future_bookings = self.repositories.db.scalars(
+            select(Reservation).where(
+                Reservation.customer_id == user.id,
+                Reservation.status == ReservationStatus.CONFIRMED,
+                Reservation.start_at > now,
+            )
+        ).all()
+        for booking in future_bookings:
+            booking.status = ReservationStatus.CANCELLED
+
+        user.full_name = "Deleted account"
+        user.email = f"deleted+{user.id}@accounts.gridpulse.invalid"
+        user.password_hash = hash_password(str(uuid4()))
+        user.license_number = None
+        user.employee_id = None
+        user.is_active = False
+        self.repositories.commit()
+
     def register(self, data: UserRegister) -> User:
         # Public self-registration is customer-only. Staff accounts are provisioned privately.
         if data.role != UserRole.CUSTOMER:
