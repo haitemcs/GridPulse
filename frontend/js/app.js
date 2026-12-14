@@ -392,7 +392,7 @@ async function loadAdminUsers() {
         '<td>' + escapeHTML(user.full_name) + '</td>' +
         '<td>' + escapeHTML(user.email) + '</td>' +
         '<td>' + formatStatus(user.role) + '</td>' +
-        '<td>' + escapeHTML(user.employee_id || "—") + '</td>' +
+        '<td>' + escapeHTML(user.employee_id || user.license_number || "—") + '</td>' +
         '<td><span class="status ' + statusClassName + '">' +
         statusText + '</span></td>' +
         '<td>' + actionButton + '</td>' +
