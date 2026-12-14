@@ -173,7 +173,7 @@ function renderVehicles() {
         '<td><div class="battery-cell"><div class="battery-label"><span>' + battery + '%</span></div><div class="battery-track"><div class="battery-fill ' + (battery < 25 ? "low" : "") + '" style="width:' + battery + '%"></div></div></div></td>' +
         '<td>' + (Number(vehicle.estimated_range_km) || 0).toLocaleString() + ' km</td>' +
         '<td><span class="status ' + statusClass(vehicle.state) + '">' + formatStatus(vehicle.state) + '</span></td>' +
-        (isAdmin() ? '<td><button class="table-action" type="button" data-edit-vehicle="' + escapeHTML(vehicle.id) + '">Edit</button></td>' : '') +
+        (isAdmin() ? '<td><button class="table-action" type="button" data-edit-vehicle="' + escapeHTML(vehicle.id) + '">Edit</button> <button class="table-action danger" type="button" data-delete-vehicle="' + escapeHTML(vehicle.id) + '">Delete</button></td>' : '') +
         '</tr>';
     }).join("");
   }
@@ -383,7 +383,9 @@ async function loadAdminUsers() {
           '<button class="table-action" type="button" ' +
           'data-account-id="' + escapeHTML(user.id) + '" ' +
           'data-account-active="' + String(active) + '">' +
-          actionText + '</button>';
+          actionText + '</button> ' +
+          '<button class="table-action danger" type="button" ' +
+          'data-delete-account="' + escapeHTML(user.id) + '">Delete</button>';
       }
 
       return '<tr>' +
@@ -548,7 +550,7 @@ function renderReservations() {
   if (isAdmin()) {
     document.getElementById("reservation-table-title").textContent = "All reservations";
     document.getElementById("reservation-table-description").textContent = "Customer, vehicle, booking period and reservation status.";
-    head.innerHTML = '<tr><th>RESERVATION ID</th><th>CUSTOMER ID</th><th>CUSTOMER</th><th>EMAIL</th><th>VEHICLE</th><th>PLATE</th><th>STATION</th><th>START</th><th>END</th><th>STATUS</th><th>CREATED</th></tr>';
+    head.innerHTML = '<tr><th>RESERVATION ID</th><th>CUSTOMER ID</th><th>CUSTOMER</th><th>EMAIL</th><th>VEHICLE</th><th>PLATE</th><th>STATION</th><th>START</th><th>END</th><th>STATUS</th><th>CREATED</th><th>ACTION</th></tr>';
     elements.reservationTable.innerHTML = reservations.length ? reservations.map(function (item) {
       return '<tr><td title="' + escapeHTML(item.id) + '">' + escapeHTML(item.id) + '</td>' +
         '<td title="' + escapeHTML(item.customer_id) + '">' + escapeHTML(item.customer_id) + '</td>' +
@@ -556,8 +558,9 @@ function renderReservations() {
         '<td>' + escapeHTML(item.vehicle_model) + '</td><td>' + escapeHTML(item.plate_number) + '</td><td>' + escapeHTML(item.station_name) + '</td>' +
         '<td>' + formatDateTime(item.start_at) + '</td><td>' + formatDateTime(item.end_at) + '</td>' +
         '<td><span class="status ' + statusClass(item.status) + '">' + formatStatus(item.status) + '</span></td>' +
-        '<td>' + formatDateTime(item.created_at) + '</td></tr>';
-    }).join("") : '<tr><td colspan="11" class="table-message">No reservations have been made yet.</td></tr>';
+        '<td>' + formatDateTime(item.created_at) + '</td>' +
+        '<td><button class="table-action danger" type="button" data-delete-reservation="' + escapeHTML(item.id) + '">Delete</button></td></tr>';
+    }).join("") : '<tr><td colspan="12" class="table-message">No reservations have been made yet.</td></tr>';
   } else {
     document.getElementById("reservation-table-title").textContent = "My reservations";
     document.getElementById("reservation-table-description").textContent = "Your booking history and current reservations.";
@@ -1220,11 +1223,14 @@ document.getElementById("admin-create-user-button").addEventListener("click", fu
 document.getElementById("admin-user-role").addEventListener("change",updateAdminUserFields);
 document.getElementById("admin-user-form").addEventListener("submit",createAdminUser);
 document.getElementById("admin-users-table").addEventListener("click", function (event) {
-  var button = event.target.closest("[data-account-id]");
-
-  if (button) {
-    changeManagedAccount(button);
+  var deleteButton = event.target.closest("[data-delete-account]");
+  if (deleteButton && isAdmin()) {
+    deleteManagedAccount(deleteButton.getAttribute("data-delete-account"));
+    return;
   }
+
+  var button = event.target.closest("[data-account-id]");
+  if (button) changeManagedAccount(button);
 });
 document.getElementById("delete-account-button").addEventListener("click",deleteCustomerAccount);
 document.getElementById("station-form").addEventListener("submit", createStation);
@@ -1241,18 +1247,27 @@ document.getElementById("reservation-end").addEventListener(
 );
 // Let a customer cancel one of their future reservations.
 elements.reservationTable.addEventListener("click", async function (event) {
-  var button = event.target.closest("[data-cancel-reservation]");
-
-  if (!button || !currentUser || currentUser.role !== "CUSTOMER") {
+  var deleteButton = event.target.closest("[data-delete-reservation]");
+  if (deleteButton && isAdmin()) {
+    var reservationIdToDelete = deleteButton.getAttribute("data-delete-reservation");
+    if (!window.confirm("Permanently delete this reservation?")) return;
+    deleteButton.disabled = true;
+    try {
+      await apiRequest("/admin/reservations/" + encodeURIComponent(reservationIdToDelete), { method: "DELETE" });
+      await loadDashboard();
+    } catch (error) {
+      alert(error.message);
+      deleteButton.disabled = false;
+    }
     return;
   }
 
+  var button = event.target.closest("[data-cancel-reservation]");
+  if (!button || !currentUser || currentUser.role !== "CUSTOMER") return;
   button.disabled = true;
-
   try {
     var reservationId = button.getAttribute("data-cancel-reservation");
     var url = "/reservations/" + encodeURIComponent(reservationId) + "/cancel";
-
     await apiRequest(url, { method: "POST" });
     await loadDashboard();
   } catch (error) {
@@ -1283,7 +1298,21 @@ elements.stationMap.addEventListener("click", function (event) {
     if (station) openStationDialog(station);
   }
 });
-elements.vehicleTable.addEventListener("click", function (event) {
+elements.vehicleTable.addEventListener("click", async function (event) {
+  var deleteButton = event.target.closest("[data-delete-vehicle]");
+  if (deleteButton && isAdmin()) {
+    var vehicleId = deleteButton.getAttribute("data-delete-vehicle");
+    if (!window.confirm("Delete this vehicle? Vehicles with reservation or maintenance history must be retired instead.")) return;
+    deleteButton.disabled = true;
+    try {
+      await apiRequest("/vehicles/" + encodeURIComponent(vehicleId), { method: "DELETE" });
+      await loadDashboard();
+    } catch (error) {
+      alert(error.message);
+      deleteButton.disabled = false;
+    }
+    return;
+  }
   var button = event.target.closest("[data-edit-vehicle]");
   if (button && isAdmin()) openEditVehicle(button.getAttribute("data-edit-vehicle"));
 });
@@ -1345,6 +1374,20 @@ function updateAdminUserFields() {
 
   document.getElementById("admin-user-license").required = customer;
   document.getElementById("admin-user-employee-id").required = !customer;
+}
+
+// Permanently remove access while anonymizing the account and preserving its history.
+async function deleteManagedAccount(userId) {
+  if (!window.confirm("Delete this account? Its access will be disabled and personal details anonymized. Linked reservations and maintenance history will be preserved.")) return;
+  var button = document.querySelector('[data-delete-account="' + userId + '"]');
+  if (button) button.disabled = true;
+  try {
+    await apiRequest("/admin/users/" + encodeURIComponent(userId), { method: "DELETE" });
+    await loadDashboard();
+  } catch (error) {
+    alert(error.message);
+    if (button) button.disabled = false;
+  }
 }
 
 // Activate or deactivate a non-administrator account.
