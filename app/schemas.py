@@ -66,6 +66,7 @@ class AdminUserResponse(BaseModel):
     email: str
     role: UserRole
     employee_id: str | None
+    license_number: str | None
     is_active: bool
 
 
